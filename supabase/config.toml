@@ -1,0 +1,25 @@
+project_id = "inventoryfti"
+
+[auth.email.template.recovery]
+subject = "Atur ulang kata sandi SiPinjam FTI"
+content_path = "./supabase/templates/password_recovery.html"
+
+[auth.email.template.confirmation]
+subject = "Verifikasi email mahasiswa SiPinjam FTI"
+content_path = "./supabase/templates/student_email_verification.html"
+
+[auth.email.template.magic_link]
+subject = "Verifikasi email mahasiswa SiPinjam FTI"
+content_path = "./supabase/templates/student_email_magic_link_verification.html"
+
+[functions.provision-account]
+verify_jwt = true
+
+[functions.verify-student-email]
+verify_jwt = false
+
+[functions.complete-school-email-verification]
+verify_jwt = true
+
+[functions.delete-student-account]
+verify_jwt = true

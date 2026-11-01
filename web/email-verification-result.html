@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Verifikasi email mahasiswa · SiPinjam FTI</title>
+  </head>
+  <body style="margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
+    <main style="width:min(100%,520px);box-sizing:border-box;padding:36px 30px;border-radius:24px;background:white;text-align:center;box-shadow:0 20px 60px #0f172a1a;">
+      <div id="status-icon" aria-hidden="true" style="width:60px;height:60px;margin:0 auto 20px;border-radius:50%;background:#04785715;color:#047857;font-size:34px;line-height:60px;font-weight:bold;">&#10003;</div>
+      <h1 id="status-title" style="margin:0 0 12px;font-size:24px;">Email mahasiswa terverifikasi</h1>
+      <p id="status-message" style="margin:0;color:#475569;line-height:1.7;">Alamat email kampus Anda berhasil diverifikasi. Sesi akun aplikasi tidak diubah.</p>
+      <p id="app-hint" style="margin:24px 0 0;color:#64748b;font-size:13px;">Membuka SiPinjam FTI&#8230; Jika aplikasi tidak terbuka otomatis, tekan tombol di bawah.</p>
+      <a id="open-app" href="com.jamilalfaris.sipinjamfti://login-callback/?type=school-email-verified" style="display:inline-block;margin-top:18px;padding:13px 22px;border-radius:12px;background:#0284c7;color:#fff;text-decoration:none;font-weight:bold;">Buka SiPinjam FTI</a>
+    </main>
+    <script>
+      const callbackUrl = "com.jamilalfaris.sipinjamfti://login-callback/?type=school-email-verified";
+      const status = new URLSearchParams(window.location.search).get("status");
+      if (status !== "success") {
+        document.getElementById("status-icon").textContent = "!";
+        document.getElementById("status-icon").style.background = "#b91c1c15";
+        document.getElementById("status-icon").style.color = "#b91c1c";
+        document.getElementById("status-title").textContent = "Verifikasi belum berhasil";
+        document.getElementById("status-message").textContent =
+          status === "invalid"
+            ? "Tautan tidak valid atau sudah pernah digunakan. Minta tautan verifikasi baru dari aplikasi."
+            : "Layanan belum dapat menyelesaikan verifikasi. Silakan coba tautan baru atau hubungi administrator.";
+        document.getElementById("app-hint").textContent =
+          "Anda dapat menutup halaman ini dan kembali ke aplikasi.";
+        document.getElementById("open-app").remove();
+      } else {
+        window.location.replace(callbackUrl);
+      }
+    </script>
+  </body>
+</html>

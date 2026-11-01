@@ -1,0 +1,21 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "inventoryfti",
+            "request": "launch",
+            "type": "dart",
+            "args": [
+                "--dart-define=SUPABASE_URL=https://dgjvxojxtrmgdziitvae.supabase.co",
+                "--dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_OnB4GI20L4Qkhy4IYXPpbQ_Yrme7_FE"
+            ]
+        },
+        {
+            "type": "chrome",
+            "request": "launch",
+            "name": "Launch Chrome against localhost",
+            "url": "http://localhost:8080",
+            "webRoot": "${workspaceFolder}"
+        }
+    ]
+}

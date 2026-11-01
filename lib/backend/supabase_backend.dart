@@ -1,0 +1,1058 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+const _passwordRecoveryRequestedAtKey = 'auth.passwordRecoveryRequestedAt';
+const _appWebUrl = String.fromEnvironment('APP_WEB_URL');
+
+class InventoryRecord {
+  const InventoryRecord({
+    required this.id,
+    required this.emoji,
+    required this.name,
+    required this.code,
+    required this.category,
+    required this.total,
+    required this.available,
+    required this.durationMinutes,
+    required this.returnNote,
+    required this.active,
+    this.imageUrl = '',
+  });
+
+  final String id;
+  final String emoji;
+  final String name;
+  final String code;
+  final String category;
+  final int total;
+  final int available;
+  final int durationMinutes;
+  final String returnNote;
+  final bool active;
+  final String imageUrl;
+
+  factory InventoryRecord.fromDocument(Map<String, dynamic> data) {
+    return InventoryRecord(
+      id: data['id'] as String? ?? '',
+      emoji: data['emoji'] as String? ?? '📦',
+      name: data['name'] as String? ?? '',
+      code: data['code'] as String? ?? '',
+      category: data['category'] as String? ?? 'Umum',
+      total: (data['total'] as num?)?.toInt() ?? 0,
+      available: (data['available'] as num?)?.toInt() ?? 0,
+      durationMinutes: (data['duration_minutes'] as num?)?.toInt() ?? 60,
+      returnNote: data['return_note'] as String? ?? '',
+      active: data['active'] as bool? ?? true,
+      imageUrl: data['image_url'] as String? ?? '',
+    );
+  }
+}
+
+class LoanRecord {
+  const LoanRecord({
+    required this.id,
+    required this.uid,
+    required this.itemId,
+    required this.itemName,
+    required this.itemCode,
+    required this.borrowerName,
+    required this.nim,
+    required this.prodi,
+    required this.startedAt,
+    required this.dueAt,
+    required this.createdAt,
+    required this.returnedAt,
+    required this.status,
+    required this.note,
+  });
+
+  final String id;
+  final String uid;
+  final String itemId;
+  final String itemName;
+  final String itemCode;
+  final String borrowerName;
+  final String nim;
+  final String prodi;
+  final DateTime? startedAt;
+  final DateTime? dueAt;
+  final DateTime? createdAt;
+  final DateTime? returnedAt;
+  final String status;
+  final String note;
+
+  factory LoanRecord.fromDocument(Map<String, dynamic> data) {
+    DateTime? dateOf(Object? value) =>
+        value is String ? DateTime.tryParse(value) : null;
+    return LoanRecord(
+      id: data['id'] as String? ?? '',
+      uid: data['user_id'] as String? ?? '',
+      itemId: data['item_id'] as String? ?? '',
+      itemName: data['item_name'] as String? ?? 'Barang',
+      itemCode: data['item_code'] as String? ?? '',
+      borrowerName: data['borrower_name'] as String? ?? '',
+      nim: data['nim'] as String? ?? '',
+      prodi: data['prodi'] as String? ?? '',
+      startedAt: dateOf(data['started_at']),
+      dueAt: dateOf(data['due_at']),
+      createdAt: dateOf(data['created_at']),
+      returnedAt: dateOf(data['returned_at']),
+      status: data['status'] as String? ?? 'active',
+      note: data['note'] as String? ?? '',
+    );
+  }
+}
+
+class LocalAccount {
+  const LocalAccount({
+    required this.uid,
+    required this.name,
+    required this.email,
+    required this.role,
+    this.schoolEmail = '',
+    this.schoolEmailVerified = false,
+    this.isActive = true,
+    this.lastSeenAt,
+    this.photoPath = '',
+    this.githubUsername = '',
+    this.activationNoticePending = false,
+  });
+
+  final String uid;
+  final String name;
+  final String email;
+  final String role;
+  final String schoolEmail;
+  final bool schoolEmailVerified;
+  final bool isActive;
+  final DateTime? lastSeenAt;
+  final String photoPath;
+  final String githubUsername;
+  final bool activationNoticePending;
+
+  factory LocalAccount.fromProfile(
+    String uid,
+    Map<String, dynamic> data,
+    String email,
+  ) {
+    final role = data['role'];
+    if (role != 'admin' && role != 'mhs') {
+      throw StateError('Role akun tidak valid. Hubungi administrator.');
+    }
+    return LocalAccount(
+      uid: uid,
+      name: data['name'] as String? ?? email,
+      email: email,
+      role: role as String,
+      schoolEmail: data['school_email'] as String? ?? '',
+      schoolEmailVerified: data['school_email_verified'] as bool? ?? false,
+      isActive: data['is_active'] as bool? ?? true,
+      lastSeenAt: DateTime.tryParse(data['last_seen_at'] as String? ?? ''),
+      photoPath: data['photo_path'] as String? ?? '',
+      githubUsername: data['github_username'] as String? ?? '',
+      activationNoticePending:
+          data['activation_notice_pending'] as bool? ?? false,
+    );
+  }
+}
+
+class StudentProfileOption {
+  const StudentProfileOption({
+    required this.id,
+    required this.kind,
+    required this.value,
+    required this.isActive,
+  });
+
+  final String id;
+  final String kind;
+  final String value;
+  final bool isActive;
+
+  factory StudentProfileOption.fromDocument(Map<String, dynamic> data) =>
+      StudentProfileOption(
+        id: data['id'] as String,
+        kind: data['kind'] as String,
+        value: data['value'] as String,
+        isActive: data['is_active'] as bool? ?? true,
+      );
+}
+
+class RegistrationRequiresVerification implements Exception {
+  const RegistrationRequiresVerification(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+abstract interface class AccountBackend {
+  Future<LocalAccount?> currentAccount();
+  Future<bool> restorePendingPasswordRecovery();
+  Stream<void> watchAuthState();
+  Future<LocalAccount> signIn(String email, String password, String role);
+  Future<LocalAccount> registerStudent(
+    String email,
+    String password,
+    String name,
+  );
+  Future<LocalAccount?> signInWithGithub();
+  Future<LocalAccount?> signInWithGoogle();
+  Future<void> sendPasswordReset(String email);
+  Future<void> updatePassword(String password);
+  Stream<void> watchPasswordRecovery();
+  Future<void> signOut();
+  Future<LocalAccount> provisionAccount({
+    required String email,
+    required String password,
+    required String name,
+    required String role,
+  });
+  Stream<List<LocalAccount>> watchProfiles();
+  Future<void> recordPresence();
+  Future<void> setAccountActive(String uid, bool active);
+  Stream<bool> watchAccountActive(String uid);
+  Future<bool> consumeActivationNotice();
+  Future<Map<String, List<StudentProfileOption>>> loadStudentProfileOptions();
+  Future<void> saveStudentProfileOption({
+    String? id,
+    required String kind,
+    required String value,
+  });
+  Future<void> deactivateStudentProfileOption(String id);
+  Future<void> updateStudentAcademicProfile({
+    required String uid,
+    required String prodi,
+    required String angkatan,
+    required String kelas,
+  });
+  Future<String?> deleteStudentAccount(String uid);
+  Stream<List<InventoryRecord>> watchInventory();
+  Future<void> createInventory(InventoryRecord item);
+  Future<void> updateInventory(InventoryRecord item);
+  Future<void> deactivateInventory(String itemId);
+  Future<String> uploadInventoryImage(
+    Uint8List bytes, {
+    String contentType = 'image/jpeg',
+  });
+  Future<void> deleteInventoryImage(String imageUrl);
+  Future<String> getInventoryQrToken(String itemId);
+  Future<void> requestLoan(InventoryRecord item, String qrToken);
+  Stream<List<LoanRecord>> watchLoans(LocalAccount account);
+  Future<void> markLoanReturned(String loanId);
+  Future<void> deleteLoanRecord(String loanId);
+  Future<void> updateLoanNote(String loanId, String note);
+  Future<String> approveLoan(String loanId);
+  Future<String> getLoanQrToken(String loanId);
+  Future<void> confirmLoanQr(String token);
+  Future<void> rejectLoan(String loanId);
+  Future<Map<String, dynamic>> loadProfile(String uid);
+  Future<void> saveDisplayPreferences(
+    String uid,
+    Map<String, dynamic> preferences,
+  );
+  Future<void> saveProfile(String uid, Map<String, dynamic> fields);
+  Future<bool> hasVerifiedSchoolEmail(String uid);
+  Stream<bool> watchVerifiedSchoolEmail(String uid);
+  Future<void> requestSchoolEmailVerification(String email);
+  Future<String> uploadProfileImage(String uid, String kind, Uint8List bytes);
+  Future<void> deleteProfileImage(String path);
+  Future<Uint8List?> loadProfileImage(String path);
+}
+
+class SupabaseAccountBackend implements AccountBackend {
+  SupabaseAccountBackend({SupabaseClient? client})
+    : _client = client ?? Supabase.instance.client;
+
+  final SupabaseClient _client;
+  @override
+  Future<LocalAccount?> currentAccount() async {
+    final user = _client.auth.currentUser;
+    return user == null ? null : _loadAccount(user);
+  }
+
+  @override
+  Future<LocalAccount> signIn(
+    String email,
+    String password,
+    String role,
+  ) async {
+    final response = await _client.auth.signInWithPassword(
+      email: email,
+      password: password,
+    );
+    final user = response.user;
+    if (user == null) throw StateError('Supabase tidak mengembalikan akun.');
+    final account = await _loadAccount(user);
+    if (account.role != role) {
+      await _client.auth.signOut();
+      throw StateError('Akun tidak memiliki akses sebagai role yang dipilih.');
+    }
+    await _clearPendingPasswordRecovery();
+    return account;
+  }
+
+  @override
+  Future<LocalAccount> registerStudent(
+    String email,
+    String password,
+    String name,
+  ) async {
+    final response = await _client.auth.signUp(
+      email: email,
+      password: password,
+      data: {'name': name},
+    );
+    final user = response.user;
+    if (user == null) throw StateError('Supabase tidak mengembalikan akun.');
+    if (response.session == null) {
+      throw const RegistrationRequiresVerification(
+        'Akun berhasil dibuat. Periksa email untuk verifikasi, lalu login.',
+      );
+    }
+    return _loadAccount(user);
+  }
+
+  @override
+  Future<LocalAccount?> signInWithGithub() =>
+      _signInWithOAuth(OAuthProvider.github, 'GitHub');
+
+  @override
+  Future<LocalAccount?> signInWithGoogle() =>
+      _signInWithOAuth(OAuthProvider.google, 'Google');
+
+  Future<LocalAccount?> _signInWithOAuth(
+    OAuthProvider provider,
+    String providerName,
+  ) async {
+    final currentUser = _client.auth.currentUser;
+    if (currentUser != null) {
+      final account = await _loadAccount(currentUser);
+      await _clearPendingPasswordRecovery();
+      return account;
+    }
+
+    final redirectTo = kIsWeb
+        ? Uri.base.origin
+        : 'com.jamilalfaris.sipinjamfti://login-callback/';
+
+    if (kIsWeb) {
+      final opened = await _client.auth.signInWithOAuth(
+        provider,
+        redirectTo: redirectTo,
+      );
+      if (!opened) throw StateError('Login $providerName tidak dapat dimulai.');
+      return null;
+    }
+
+    final signedIn = Completer<LocalAccount>();
+
+    final authSubscription = _client.auth.onAuthStateChange.listen((state) {
+      if (state.session != null && !signedIn.isCompleted) {
+        _loadAccount(state.session!.user)
+            .then((account) {
+              if (!signedIn.isCompleted) signedIn.complete(account);
+            })
+            .catchError((err) {
+              if (!signedIn.isCompleted) signedIn.completeError(err);
+            });
+      }
+    });
+
+    final checkTimer = Timer.periodic(const Duration(milliseconds: 500), (
+      timer,
+    ) {
+      final user = _client.auth.currentUser;
+      if (user != null && !signedIn.isCompleted) {
+        _loadAccount(user)
+            .then((account) {
+              if (!signedIn.isCompleted) signedIn.complete(account);
+            })
+            .catchError((err) {
+              if (!signedIn.isCompleted) signedIn.completeError(err);
+            });
+        timer.cancel();
+      }
+    });
+
+    try {
+      final opened = await _client.auth.signInWithOAuth(
+        provider,
+        redirectTo: redirectTo,
+      );
+      if (!opened) throw StateError('Login $providerName tidak dapat dimulai.');
+
+      try {
+        final account = await signedIn.future.timeout(
+          const Duration(minutes: 2),
+        );
+        checkTimer.cancel();
+        return account;
+      } on TimeoutException {
+        checkTimer.cancel();
+        final lastUser = _client.auth.currentUser;
+        if (lastUser != null) {
+          return await _loadAccount(lastUser);
+        }
+        throw StateError('Waktu login $providerName habis. Silakan coba lagi.');
+      }
+    } finally {
+      checkTimer.cancel();
+      await authSubscription.cancel();
+    }
+  }
+
+  String get _emailRedirectTo {
+    if (!kIsWeb) return 'com.jamilalfaris.sipinjamfti://login-callback/';
+    final configuredUrl = _appWebUrl.trim();
+    return configuredUrl.isEmpty ? Uri.base.origin : configuredUrl;
+  }
+
+  String get _passwordRecoveryRedirectTo =>
+      Uri.parse(_emailRedirectTo)
+          .replace(queryParameters: const {'type': 'recovery'})
+          .toString();
+
+  @override
+  Future<void> sendPasswordReset(String email) async {
+    final preferences = await SharedPreferences.getInstance();
+    final saved = await preferences.setInt(
+      _passwordRecoveryRequestedAtKey,
+      DateTime.now().millisecondsSinceEpoch,
+    );
+    if (!saved) {
+      throw StateError(
+        'Status reset kata sandi gagal disimpan pada perangkat.',
+      );
+    }
+    try {
+      await _client.auth.resetPasswordForEmail(
+        email,
+        redirectTo: _passwordRecoveryRedirectTo,
+      );
+    } catch (_) {
+      await preferences.remove(_passwordRecoveryRequestedAtKey);
+      rethrow;
+    }
+  }
+
+  @override
+  Future<bool> restorePendingPasswordRecovery() async {
+    final preferences = await SharedPreferences.getInstance();
+    final requestedAt = preferences.getInt(_passwordRecoveryRequestedAtKey);
+    final requestIsRecent =
+        requestedAt != null &&
+        DateTime.now().millisecondsSinceEpoch - requestedAt >= 0 &&
+        DateTime.now().millisecondsSinceEpoch - requestedAt <=
+            const Duration(days: 1).inMilliseconds;
+    if (requestedAt != null && !requestIsRecent) {
+      await preferences.remove(_passwordRecoveryRequestedAtKey);
+    }
+
+    final currentSession = _client.auth.currentSession;
+    if (currentSession == null) return false;
+
+    if (requestIsRecent) {
+      await preferences.remove(_passwordRecoveryRequestedAtKey);
+      return true;
+    }
+
+    if (kIsWeb && _isPasswordRecoveryCallback(Uri.base)) {
+      return true;
+    }
+    return false;
+  }
+
+  bool _isPasswordRecoveryCallback(Uri uri) {
+    if (uri.queryParameters['type'] == 'recovery') return true;
+    if (uri.fragment.isEmpty) return false;
+    try {
+      return Uri.splitQueryString(uri.fragment)['type'] == 'recovery';
+    } on FormatException {
+      return false;
+    }
+  }
+
+  Future<void> _clearPendingPasswordRecovery() async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.remove(_passwordRecoveryRequestedAtKey);
+  }
+
+  @override
+  Future<void> updatePassword(String password) async {
+    await _client.auth.updateUser(UserAttributes(password: password));
+    await _clearPendingPasswordRecovery();
+  }
+
+  @override
+  Stream<void> watchAuthState() => _client.auth.onAuthStateChange.map((_) {});
+
+  @override
+  Stream<void> watchPasswordRecovery() => _client.auth.onAuthStateChange
+      .where((state) => state.event == AuthChangeEvent.passwordRecovery)
+      .map((_) {});
+
+  @override
+  Future<void> signOut() async {
+    await _client.auth.signOut();
+    await _clearPendingPasswordRecovery();
+  }
+
+  @override
+  Future<LocalAccount> provisionAccount({
+    required String email,
+    required String password,
+    required String name,
+    required String role,
+  }) async {
+    final response = await _client.functions.invoke(
+      'provision-account',
+      body: {'email': email, 'password': password, 'name': name, 'role': role},
+    );
+    final data = Map<String, dynamic>.from(response.data as Map);
+    return LocalAccount(
+      uid: data['uid'] as String,
+      email: data['email'] as String,
+      name: data['name'] as String,
+      role: data['role'] as String,
+    );
+  }
+
+  @override
+  Stream<List<LocalAccount>> watchProfiles() => _client
+      .from('profiles')
+      .stream(primaryKey: ['id'])
+      .map(
+        (rows) =>
+            rows
+                .map(
+                  (row) => LocalAccount.fromProfile(
+                    row['id'] as String,
+                    row,
+                    row['email'] as String? ?? '',
+                  ),
+                )
+                .toList()
+              ..sort((a, b) => a.name.compareTo(b.name)),
+      );
+
+  @override
+  Future<void> recordPresence() async {
+    await _client.rpc('record_my_presence');
+  }
+
+  @override
+  Future<void> setAccountActive(String uid, bool active) async {
+    await _client.rpc(
+      'set_profile_active',
+      params: {'p_profile_id': uid, 'p_active': active},
+    );
+  }
+
+  @override
+  Stream<bool> watchAccountActive(String uid) =>
+      _client.from('profiles').stream(primaryKey: ['id']).map((rows) {
+        final row = rows.where((row) => row['id'] == uid).firstOrNull;
+        if (row == null) throw StateError('Profil akun tidak ditemukan.');
+        return row['is_active'] as bool? ?? true;
+      }).distinct();
+
+  @override
+  Future<bool> consumeActivationNotice() async {
+    final result = await _client.rpc('consume_activation_notice');
+    return result as bool? ?? false;
+  }
+
+  @override
+  Future<Map<String, List<StudentProfileOption>>>
+  loadStudentProfileOptions() async {
+    final rows = await _client
+        .from('student_profile_options')
+        .select('id, kind, value, is_active')
+        .order('kind')
+        .order('value');
+    final result = <String, List<StudentProfileOption>>{
+      'prodi': [],
+      'angkatan': [],
+      'kelas': [],
+    };
+    for (final row in rows) {
+      final option = StudentProfileOption.fromDocument(row);
+      result[option.kind]?.add(option);
+    }
+    return result;
+  }
+
+  @override
+  Future<void> saveStudentProfileOption({
+    String? id,
+    required String kind,
+    required String value,
+  }) async {
+    final normalized = value.trim();
+    if (normalized.isEmpty) {
+      throw ArgumentError('Nilai opsi tidak boleh kosong.');
+    }
+    final payload = <String, dynamic>{
+      'kind': kind,
+      'value': normalized,
+      'is_active': true,
+    };
+    if (id != null) payload['id'] = id;
+    await _client.from('student_profile_options').upsert(payload);
+  }
+
+  @override
+  Future<void> deactivateStudentProfileOption(String id) async {
+    await _client
+        .from('student_profile_options')
+        .update({'is_active': false})
+        .eq('id', id);
+  }
+
+  @override
+  Future<void> updateStudentAcademicProfile({
+    required String uid,
+    required String prodi,
+    required String angkatan,
+    required String kelas,
+  }) async {
+    await _client.rpc(
+      'admin_update_student_academics',
+      params: {
+        'p_student_id': uid,
+        'p_prodi': prodi,
+        'p_angkatan': angkatan,
+        'p_kelas': kelas,
+      },
+    );
+  }
+
+  @override
+  Future<String?> deleteStudentAccount(String uid) async {
+    late final FunctionResponse response;
+    try {
+      response = await _client.functions.invoke(
+        'delete-student-account',
+        body: {'userId': uid},
+      );
+    } on FunctionException catch (error) {
+      final details = error.details;
+      if (details is Map && details['error'] is String) {
+        throw StateError(details['error'] as String);
+      }
+      rethrow;
+    }
+    final data = response.data;
+    if (data is Map && data['warning'] is String) {
+      return data['warning'] as String;
+    }
+    return null;
+  }
+
+  @override
+  Stream<List<InventoryRecord>> watchInventory() => _client
+      .from('inventory_items')
+      .stream(primaryKey: ['id'])
+      .map(
+        (rows) =>
+            rows
+                .where((row) => row['active'] == true)
+                .map(InventoryRecord.fromDocument)
+                .toList()
+              ..sort((a, b) => a.name.compareTo(b.name)),
+      );
+
+  @override
+  Future<void> createInventory(InventoryRecord item) async {
+    await _client.rpc(
+      'save_inventory_item',
+      params: {
+        'p_id': null,
+        'p_emoji': item.emoji,
+        'p_name': item.name,
+        'p_code': item.code,
+        'p_category': item.category,
+        'p_total': item.total,
+        'p_duration_minutes': item.durationMinutes,
+        'p_return_note': item.returnNote,
+        'p_image_url': item.imageUrl,
+      },
+    );
+  }
+
+  @override
+  Future<void> updateInventory(InventoryRecord item) async {
+    await _client.rpc(
+      'save_inventory_item',
+      params: {
+        'p_id': item.id,
+        'p_emoji': item.emoji,
+        'p_name': item.name,
+        'p_code': item.code,
+        'p_category': item.category,
+        'p_total': item.total,
+        'p_duration_minutes': item.durationMinutes,
+        'p_return_note': item.returnNote,
+        'p_image_url': item.imageUrl,
+      },
+    );
+  }
+
+  @override
+  Future<void> deactivateInventory(String itemId) async {
+    final activeLoans = await _client
+        .from('loans')
+        .select('id')
+        .eq('item_id', itemId)
+        .inFilter('status', ['pending', 'approved', 'active'])
+        .limit(1);
+    if (activeLoans.isNotEmpty) {
+      throw StateError('Barang masih dipinjam dan tidak dapat dinonaktifkan.');
+    }
+    await _client
+        .from('inventory_items')
+        .update({'active': false})
+        .eq('id', itemId);
+  }
+
+  @override
+  Future<String> uploadInventoryImage(
+    Uint8List bytes, {
+    String contentType = 'image/jpeg',
+  }) async {
+    if (bytes.length >= 5 * 1024 * 1024) {
+      throw ArgumentError('Ukuran gambar harus kurang dari 5 MB.');
+    }
+    const extensions = {
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+    };
+    final extension = extensions[contentType];
+    if (extension == null) {
+      throw ArgumentError('Format gambar inventaris tidak didukung.');
+    }
+    final path =
+        'inventory/${DateTime.now().microsecondsSinceEpoch}.$extension';
+    await _client.storage
+        .from('inventory-images')
+        .uploadBinary(
+          path,
+          bytes,
+          fileOptions: FileOptions(contentType: contentType, upsert: false),
+        );
+    return _client.storage.from('inventory-images').getPublicUrl(path);
+  }
+
+  @override
+  Future<void> deleteInventoryImage(String imageUrl) async {
+    final uri = Uri.tryParse(imageUrl);
+    if (uri == null) return;
+    const marker = '/storage/v1/object/public/inventory-images/';
+    final index = uri.path.indexOf(marker);
+    if (index < 0) return;
+    final path = uri.path.substring(index + marker.length);
+    if (path.isNotEmpty) {
+      await _client.storage.from('inventory-images').remove([path]);
+    }
+  }
+
+  @override
+  Future<String> getInventoryQrToken(String itemId) async {
+    final token = await _client.rpc(
+      'get_inventory_qr_token',
+      params: {'p_item_id': itemId},
+    );
+    return token as String;
+  }
+
+  @override
+  Future<void> requestLoan(InventoryRecord item, String qrToken) async {
+    await _client.rpc(
+      'request_loan',
+      params: {'p_item_id': item.id, 'p_qr_token': qrToken},
+    );
+  }
+
+  @override
+  Stream<List<LoanRecord>> watchLoans(LocalAccount account) {
+    // Row-level security scopes student rows; avoiding a Realtime column
+    // filter keeps subscriptions working when the deployed schema cache lags.
+    final stream = _client.from('loans').stream(primaryKey: ['id']);
+    return stream.map(
+      (rows) => rows.map(LoanRecord.fromDocument).toList()
+        ..sort(
+          (a, b) => (b.startedAt ?? DateTime(1970)).compareTo(
+            a.startedAt ?? DateTime(1970),
+          ),
+        ),
+    );
+  }
+
+  @override
+  Future<void> markLoanReturned(String loanId) async {
+    await _client.rpc('mark_loan_returned', params: {'p_loan_id': loanId});
+  }
+
+  @override
+  Future<void> deleteLoanRecord(String loanId) async {
+    await _client.rpc('delete_loan_record', params: {'p_loan_id': loanId});
+  }
+
+  @override
+  Future<void> updateLoanNote(String loanId, String note) async {
+    await _client.rpc(
+      'set_loan_note',
+      params: {'p_loan_id': loanId, 'p_note': note},
+    );
+  }
+
+  @override
+  Future<String> approveLoan(String loanId) async {
+    final token = await _client.rpc(
+      'approve_loan',
+      params: {'p_loan_id': loanId},
+    );
+    return token as String;
+  }
+
+  @override
+  Future<String> getLoanQrToken(String loanId) async {
+    final token = await _client.rpc(
+      'get_loan_qr_token',
+      params: {'p_loan_id': loanId},
+    );
+    return token as String;
+  }
+
+  @override
+  Future<void> confirmLoanQr(String token) async {
+    await _client.rpc('confirm_loan_qr', params: {'p_token': token});
+  }
+
+  @override
+  Future<void> rejectLoan(String loanId) async {
+    await _client.rpc('reject_loan', params: {'p_loan_id': loanId});
+  }
+
+  @override
+  Future<Map<String, dynamic>> loadProfile(String uid) async {
+    final row = await _client
+        .from('profiles')
+        .select()
+        .eq('id', uid)
+        .maybeSingle();
+    if (row == null) throw StateError('Profil tidak ditemukan.');
+    return {
+      ...row,
+      'photoUrl': row['photo_path'] as String? ?? '',
+      'ktmUrl': row['ktm_path'] as String? ?? '',
+    };
+  }
+
+  @override
+  Future<void> saveDisplayPreferences(
+    String uid,
+    Map<String, dynamic> preferences,
+  ) async {
+    if (_client.auth.currentUser?.id != uid) {
+      throw StateError('Preferensi hanya dapat disimpan oleh pemilik akun.');
+    }
+    await _client.rpc(
+      'save_display_preferences',
+      params: {'p_preferences': preferences},
+    );
+  }
+
+  @override
+  Future<bool> hasVerifiedSchoolEmail(String uid) async {
+    final row = await _client
+        .from('profiles')
+        .select('school_email_verified')
+        .eq('id', uid)
+        .maybeSingle();
+    if (row == null) throw StateError('Profil tidak ditemukan.');
+    return row['school_email_verified'] as bool? ?? false;
+  }
+
+  @override
+  Stream<bool> watchVerifiedSchoolEmail(String uid) =>
+      _client.from('profiles').stream(primaryKey: ['id']).map((rows) {
+        final row = rows.where((row) => row['id'] == uid).firstOrNull;
+        if (row == null) throw StateError('Profil tidak ditemukan.');
+        return row['school_email_verified'] as bool? ?? false;
+      }).distinct();
+
+  @override
+  Future<void> requestSchoolEmailVerification(String email) async {
+    final normalizedEmail = email.trim().toLowerCase();
+    if (!RegExp(r'^[^@\s]+@mhs\.unhasy\.ac\.id$').hasMatch(normalizedEmail)) {
+      throw ArgumentError(
+        'Gunakan email mahasiswa resmi berdomain @mhs.unhasy.ac.id.',
+      );
+    }
+
+    if (_client.auth.currentUser == null) {
+      throw StateError('Silakan masuk kembali untuk melanjutkan.');
+    }
+
+    try {
+      await _client.rpc(
+        'request_school_email_verification',
+        params: {'p_email': normalizedEmail},
+      );
+      await _client.auth.signInWithOtp(
+        email: normalizedEmail,
+        shouldCreateUser: true,
+        data: {'school_email_verification': true},
+      );
+    } catch (error) {
+      try {
+        await _client.rpc('cancel_school_email_verification');
+      } catch (cleanupError) {
+        throw StateError(
+          'Permintaan verifikasi email gagal: $error. Permintaan tertunda '
+          'juga gagal dibersihkan: $cleanupError',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> saveProfile(String uid, Map<String, dynamic> fields) async {
+    final payload = <String, dynamic>{};
+    const columns = {
+      'name': 'name',
+      'nim': 'nim',
+      'prodi': 'prodi',
+      'angkatan': 'angkatan',
+      'kelas': 'kelas',
+      'alamat': 'alamat',
+      'photoUrl': 'photo_path',
+      'ktmUrl': 'ktm_path',
+    };
+    for (final entry in columns.entries) {
+      if (fields.containsKey(entry.key)) {
+        payload[entry.value] = fields[entry.key];
+      }
+    }
+    if (payload.isEmpty) return;
+
+    final updatedProfiles = await _client
+        .from('profiles')
+        .update(payload)
+        .eq('id', uid)
+        .select('id');
+    if (updatedProfiles.isEmpty) {
+      throw StateError(
+        'Profil tidak diperbarui. Pastikan profil masih ada, sesi masih aktif, '
+        'dan migrasi izin profil terbaru sudah diterapkan di Supabase.',
+      );
+    }
+  }
+
+  @override
+  Future<String> uploadProfileImage(
+    String uid,
+    String kind,
+    Uint8List bytes,
+  ) async {
+    if (kind != 'photo' && kind != 'ktm') {
+      throw ArgumentError.value(
+        kind,
+        'kind',
+        'Jenis gambar profil tidak valid.',
+      );
+    }
+    if (bytes.length >= 5 * 1024 * 1024) {
+      throw ArgumentError('Ukuran gambar harus kurang dari 5 MB.');
+    }
+    final path = '$uid/${kind}_${DateTime.now().microsecondsSinceEpoch}.jpg';
+    await _client.storage
+        .from('student-documents')
+        .uploadBinary(
+          path,
+          bytes,
+          fileOptions: const FileOptions(
+            contentType: 'image/jpeg',
+            upsert: true,
+          ),
+        );
+    return path;
+  }
+
+  @override
+  Future<void> deleteProfileImage(String path) async {
+    if (path.isEmpty) return;
+    await _client.storage.from('student-documents').remove([path]);
+  }
+
+  @override
+  Future<Uint8List?> loadProfileImage(String path) async {
+    if (path.isEmpty) return null;
+    return _client.storage.from('student-documents').download(path);
+  }
+
+  Future<LocalAccount> _loadAccount(User user) async {
+    final row = await _client
+        .from('profiles')
+        .select(
+          'name, role, school_email, school_email_verified, is_active, '
+          'github_username, activation_notice_pending',
+        )
+        .eq('id', user.id)
+        .maybeSingle();
+    if (row == null) {
+      throw StateError(
+        'Profil akun tidak ditemukan. Jalankan migrasi Supabase terbaru, '
+        'lalu coba masuk kembali.',
+      );
+    }
+    final role = row['role'];
+    if (role != 'admin' && role != 'mhs') {
+      throw StateError('Role akun tidak valid. Hubungi administrator.');
+    }
+
+    final String name = (row['name'] as String?)?.isNotEmpty == true
+        ? row['name'] as String
+        : (user.userMetadata?['name'] as String?)?.isNotEmpty == true
+        ? user.userMetadata!['name'] as String
+        : (user.userMetadata?['full_name'] as String?)?.isNotEmpty == true
+        ? user.userMetadata!['full_name'] as String
+        : (user.userMetadata?['user_name'] as String?)?.isNotEmpty == true
+        ? user.userMetadata!['user_name'] as String
+        : (user.userMetadata?['preferred_username'] as String?)?.isNotEmpty ==
+              true
+        ? user.userMetadata!['preferred_username'] as String
+        : user.email ?? 'Pengguna';
+
+    final metadata = user.userMetadata ?? const <String, dynamic>{};
+    final githubUsername =
+        [
+          row['github_username'],
+          metadata['user_name'],
+          metadata['preferred_username'],
+        ].whereType<String>().firstWhere(
+          (candidate) => candidate.trim().isNotEmpty,
+          orElse: () => '',
+        );
+    return LocalAccount(
+      uid: user.id,
+      name: name,
+      email: user.email ?? '',
+      role: role == 'admin' ? 'admin' : 'mhs',
+      schoolEmail: row['school_email'] as String? ?? '',
+      schoolEmailVerified: row['school_email_verified'] as bool? ?? false,
+      isActive: row['is_active'] as bool? ?? true,
+      githubUsername: githubUsername,
+      activationNoticePending:
+          row['activation_notice_pending'] as bool? ?? false,
+    );
+  }
+}
