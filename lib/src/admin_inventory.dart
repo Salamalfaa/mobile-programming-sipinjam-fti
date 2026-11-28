@@ -1,0 +1,889 @@
+part of '../main.dart';
+
+class _AdminInventoryPage extends StatelessWidget {
+  const _AdminInventoryPage({
+    required this.items,
+    required this.error,
+    required this.backend,
+    required this.onSaveItem,
+    required this.onDeleteItem,
+    required this.onShowQr,
+  });
+
+  final List<InventoryRecord> items;
+  final String? error;
+  final AccountBackend backend;
+  final Future<void> Function(InventoryRecord) onSaveItem;
+  final Future<void> Function(InventoryRecord) onDeleteItem;
+  final Future<void> Function(InventoryRecord) onShowQr;
+
+  Future<void> _confirmDeactivation(
+    BuildContext context,
+    InventoryRecord item,
+  ) async {
+    final confirmed = await showGeneralDialog<bool>(
+      context: context,
+      barrierLabel: 'Konfirmasi nonaktifkan barang',
+      barrierDismissible: true,
+      barrierColor: Colors.black.withValues(alpha: .55),
+      transitionDuration: const Duration(milliseconds: 260),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        final colors = Theme.of(dialogContext).colorScheme;
+        return SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Material(
+                color: Colors.transparent,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: colors.outlineVariant.withValues(alpha: .7),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: .24),
+                          blurRadius: 30,
+                          offset: const Offset(0, 14),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 58,
+                          height: 58,
+                          decoration: BoxDecoration(
+                            color: colors.errorContainer,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.inventory_2_outlined,
+                            color: colors.error,
+                            size: 28,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Nonaktifkan barang?',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: colors.onSurface,
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '"${item.name}" tidak akan tampil lagi sebagai '
+                          'inventaris aktif. Anda yakin ingin melanjutkan?',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: colors.onSurfaceVariant,
+                            height: 1.45,
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                key: const ValueKey('inventory-delete-cancel'),
+                                onPressed: () =>
+                                    Navigator.pop(dialogContext, false),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(46),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                child: const Text('Tidak, batal'),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: FilledButton.icon(
+                                key: const ValueKey('inventory-delete-confirm'),
+                                onPressed: () =>
+                                    Navigator.pop(dialogContext, true),
+                                icon: const Icon(Icons.delete_outline_rounded),
+                                label: const Text('Ya, nonaktifkan'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: colors.error,
+                                  foregroundColor: colors.onError,
+                                  minimumSize: const Size.fromHeight(46),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+      transitionBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: .9, end: 1).animate(curved),
+            child: child,
+          ),
+        );
+      },
+    );
+    if (confirmed == true) await onDeleteItem(item);
+  }
+
+  Future<void> _showItemDialog(
+    BuildContext context, {
+    InventoryRecord? item,
+  }) async {
+    final emojiCtrl = TextEditingController(text: item?.emoji ?? '📦');
+    final nameCtrl = TextEditingController(text: item?.name ?? '');
+    final codeCtrl = TextEditingController(text: item?.code ?? '');
+    final categoryCtrl = TextEditingController(text: item?.category ?? '');
+    final totalCtrl = TextEditingController(text: '${item?.total ?? 1}');
+    final durationCtrl = TextEditingController(
+      text: '${item?.durationMinutes ?? 60}',
+    );
+    final noteCtrl = TextEditingController(text: item?.returnNote ?? '');
+    final imageUrlCtrl = TextEditingController(text: item?.imageUrl ?? '');
+    Uint8List? imageBytes;
+    String imageContentType = 'image/jpeg';
+    var saving = false;
+    var pickingImage = false;
+    var removeImage = false;
+
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) {
+          final screenSize = MediaQuery.sizeOf(ctx);
+          final compact = screenSize.width < 600;
+          final colors = Theme.of(ctx).colorScheme;
+          return StatefulBuilder(
+            builder: (ctx, setDialogState) {
+              Future<void> pickImage() async {
+                setDialogState(() => pickingImage = true);
+                try {
+                  final selected = await ImagePicker().pickImage(
+                    source: ImageSource.gallery,
+                    imageQuality: 86,
+                    maxWidth: 1800,
+                  );
+                  if (selected == null) return;
+                  if (!ctx.mounted) return;
+                  final contentType =
+                      selected.mimeType ??
+                      switch (selected.name.toLowerCase().split('.').last) {
+                        'png' => 'image/png',
+                        'webp' => 'image/webp',
+                        _ => 'image/jpeg',
+                      };
+                  if (!const {
+                    'image/jpeg',
+                    'image/png',
+                    'image/webp',
+                  }.contains(contentType)) {
+                    _showSnackBar(
+                      ctx,
+                      'Gunakan gambar berformat JPG, PNG, atau WebP.',
+                    );
+                    return;
+                  }
+                  final bytes = await selected.readAsBytes();
+                  if (!ctx.mounted) return;
+                  if (bytes.length >= 5 * 1024 * 1024) {
+                    _showSnackBar(ctx, 'Ukuran gambar harus kurang dari 5 MB.');
+                    return;
+                  }
+                  setDialogState(() {
+                    imageBytes = bytes;
+                    imageContentType = contentType;
+                    removeImage = false;
+                    imageUrlCtrl.clear();
+                  });
+                } catch (error) {
+                  if (ctx.mounted) {
+                    _showSnackBar(
+                      ctx,
+                      'Gambar gagal dipilih: ${_authError(error)}',
+                    );
+                  }
+                } finally {
+                  if (ctx.mounted) {
+                    setDialogState(() => pickingImage = false);
+                  }
+                }
+              }
+
+              Future<void> saveItem() async {
+                final total = int.tryParse(totalCtrl.text.trim());
+                final duration = int.tryParse(durationCtrl.text.trim());
+                final imageUrl = imageUrlCtrl.text.trim();
+                final validImageUrl = _isValidInventoryImageUrl(imageUrl);
+                if (nameCtrl.text.trim().isEmpty ||
+                    codeCtrl.text.trim().isEmpty ||
+                    total == null ||
+                    total < 1 ||
+                    duration == null ||
+                    duration < 5 ||
+                    duration > 1440) {
+                  _showSnackBar(
+                    ctx,
+                    'Isi nama, kode, jumlah minimal 1, dan durasi 5–1440 menit.',
+                  );
+                  return;
+                }
+                if (imageBytes == null &&
+                    imageUrl.isNotEmpty &&
+                    (!validImageUrl || imageUrl.length > 2048)) {
+                  _showSnackBar(
+                    ctx,
+                    'Gunakan URL HTTPS langsung ke gambar (maksimal 2048 karakter), '
+                    'bukan tautan halaman berbagi.',
+                  );
+                  return;
+                }
+
+                setDialogState(() => saving = true);
+                String? uploadedUrl;
+                try {
+                  var finalImageUrl = removeImage ? '' : imageUrl;
+                  if (imageBytes != null) {
+                    uploadedUrl = await backend.uploadInventoryImage(
+                      imageBytes!,
+                      contentType: imageContentType,
+                    );
+                    finalImageUrl = uploadedUrl;
+                  }
+                  await onSaveItem(
+                    InventoryRecord(
+                      id: item?.id ?? '',
+                      emoji: emojiCtrl.text.trim().isEmpty
+                          ? '📦'
+                          : emojiCtrl.text.trim(),
+                      name: nameCtrl.text.trim(),
+                      code: codeCtrl.text.trim(),
+                      category: categoryCtrl.text.trim().isEmpty
+                          ? 'Umum'
+                          : categoryCtrl.text.trim(),
+                      total: total,
+                      available: item?.available ?? total,
+                      durationMinutes: duration,
+                      returnNote: noteCtrl.text.trim(),
+                      active: true,
+                      imageUrl: finalImageUrl,
+                    ),
+                  );
+                  if (item?.imageUrl.isNotEmpty == true &&
+                      item!.imageUrl != finalImageUrl) {
+                    try {
+                      await backend.deleteInventoryImage(item.imageUrl);
+                    } catch (error) {
+                      if (ctx.mounted) {
+                        _showSnackBar(
+                          ctx,
+                          'Barang tersimpan, tetapi gambar lama gagal dihapus: '
+                          '${_authError(error)}',
+                        );
+                      }
+                    }
+                  }
+                  if (ctx.mounted) Navigator.pop(ctx);
+                } catch (error) {
+                  if (uploadedUrl != null) {
+                    try {
+                      await backend.deleteInventoryImage(uploadedUrl);
+                    } catch (cleanupError) {
+                      if (ctx.mounted) {
+                        _showSnackBar(
+                          ctx,
+                          'Gagal menyimpan barang: ${_authError(error)}. '
+                          'Gambar yang terunggah juga gagal dibersihkan: '
+                          '${_authError(cleanupError)}',
+                        );
+                      }
+                      return;
+                    }
+                  }
+                  if (ctx.mounted) {
+                    setDialogState(() => saving = false);
+                    _showSnackBar(
+                      ctx,
+                      'Gagal menyimpan barang: ${_authError(error)}',
+                    );
+                  }
+                }
+              }
+
+              Widget labeledField({
+                required String label,
+                required Widget field,
+                String? helper,
+              }) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4, bottom: 6),
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            color: colors.onSurface,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      field,
+                      if (helper != null) ...[
+                        const SizedBox(height: 5),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: Text(
+                            helper,
+                            style: TextStyle(
+                              color: colors.onSurfaceVariant,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              }
+
+              final imagePreview = imageBytes != null
+                  ? Image.memory(imageBytes!, fit: BoxFit.contain)
+                  : _isValidInventoryImageUrl(imageUrlCtrl.text.trim())
+                  ? Image.network(
+                      imageUrlCtrl.text.trim(),
+                      fit: BoxFit.contain,
+                      cacheWidth: 768,
+                      cacheHeight: 768,
+                      errorBuilder: (context, error, stackTrace) => Icon(
+                        Icons.broken_image_outlined,
+                        size: 36,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    )
+                  : Icon(
+                      Icons.add_photo_alternate_outlined,
+                      size: 36,
+                      color: colors.onSurfaceVariant,
+                    );
+
+              return Dialog(
+                insetPadding: EdgeInsets.symmetric(
+                  horizontal: compact ? 14 : 32,
+                  vertical: 20,
+                ),
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(26),
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: 760,
+                    maxHeight: math.max(260, screenSize.height - 40),
+                  ),
+                  child: Material(
+                    color: colors.surface,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            compact ? 18 : 26,
+                            18,
+                            14,
+                            14,
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 46,
+                                height: 46,
+                                decoration: BoxDecoration(
+                                  color: colors.primaryContainer,
+                                  borderRadius: BorderRadius.circular(15),
+                                ),
+                                child: Icon(
+                                  Icons.inventory_2_outlined,
+                                  color: colors.primary,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item == null
+                                          ? 'Tambah barang'
+                                          : 'Edit barang',
+                                      style: Theme.of(ctx).textTheme.titleLarge
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      'Atur identitas, jumlah, durasi, dan foto inventaris.',
+                                      style: TextStyle(
+                                        color: colors.onSurfaceVariant,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Tutup',
+                                onPressed: saving
+                                    ? null
+                                    : () => Navigator.pop(ctx),
+                                icon: const Icon(Icons.close_rounded),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Divider(height: 1, color: Theme.of(ctx).dividerColor),
+                        Flexible(
+                          child: SingleChildScrollView(
+                            padding: EdgeInsets.all(compact ? 18 : 26),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    final narrow = constraints.maxWidth < 560;
+                                    final imageSection = Container(
+                                      padding: const EdgeInsets.all(12),
+                                      decoration: BoxDecoration(
+                                        color: colors.surfaceContainerLow,
+                                        borderRadius: BorderRadius.circular(18),
+                                        border: Border.all(
+                                          color: Theme.of(ctx).dividerColor,
+                                        ),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          Text(
+                                            'Foto barang',
+                                            style: TextStyle(
+                                              color: colors.onSurface,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            'Pilih berkas JPG, PNG, WebP atau tempel tautan HTTPS.',
+                                            style: TextStyle(
+                                              color: colors.onSurfaceVariant,
+                                              fontSize: 11,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Container(
+                                            height: 150,
+                                            decoration: BoxDecoration(
+                                              gradient: LinearGradient(
+                                                colors: [
+                                                  colors
+                                                      .surfaceContainerHighest,
+                                                  colors.primaryContainer
+                                                      .withValues(alpha: .3),
+                                                ],
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(13),
+                                            ),
+                                            clipBehavior: Clip.antiAlias,
+                                            child: Center(
+                                              child: Padding(
+                                                padding: const EdgeInsets.all(
+                                                  8,
+                                                ),
+                                                child: imagePreview,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Wrap(
+                                            spacing: 8,
+                                            runSpacing: 4,
+                                            children: [
+                                              OutlinedButton.icon(
+                                                onPressed:
+                                                    saving || pickingImage
+                                                    ? null
+                                                    : pickImage,
+                                                icon: pickingImage
+                                                    ? const SizedBox(
+                                                        width: 16,
+                                                        height: 16,
+                                                        child:
+                                                            CircularProgressIndicator(
+                                                              strokeWidth: 2,
+                                                            ),
+                                                      )
+                                                    : const Icon(
+                                                        Icons
+                                                            .upload_file_rounded,
+                                                      ),
+                                                label: Text(
+                                                  pickingImage
+                                                      ? 'Memuat...'
+                                                      : 'Pilih berkas',
+                                                ),
+                                              ),
+                                              if (imageBytes != null ||
+                                                  imageUrlCtrl.text.isNotEmpty)
+                                                TextButton.icon(
+                                                  onPressed: saving
+                                                      ? null
+                                                      : () {
+                                                          setDialogState(() {
+                                                            imageBytes = null;
+                                                            imageUrlCtrl
+                                                                .clear();
+                                                            removeImage = true;
+                                                          });
+                                                        },
+                                                  icon: const Icon(
+                                                    Icons.delete_outline,
+                                                  ),
+                                                  label: const Text(
+                                                    'Hapus foto',
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                    final imageUrlField = labeledField(
+                                      label: 'Tautan gambar',
+                                      helper: 'Opsional. Gunakan tautan HTTPS langsung ke berkas gambar; halaman berbagi tidak didukung.',
+                                      field: TextField(
+                                        key: const ValueKey(
+                                          'inventory-image-url',
+                                        ),
+                                        controller: imageUrlCtrl,
+                                        enabled: !saving && imageBytes == null,
+                                        keyboardType: TextInputType.url,
+                                        onChanged: (value) => setDialogState(
+                                          () => removeImage = value
+                                              .trim()
+                                              .isEmpty,
+                                        ),
+                                        decoration: const InputDecoration(
+                                          hintText:
+                                              'https://contoh.com/gambar.jpg',
+                                          prefixIcon: Icon(Icons.link_rounded),
+                                        ),
+                                      ),
+                                    );
+                                    if (narrow) {
+                                      return Column(
+                                        children: [
+                                          imageSection,
+                                          const SizedBox(height: 14),
+                                          imageUrlField,
+                                        ],
+                                      );
+                                    }
+                                    return Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(child: imageSection),
+                                        const SizedBox(width: 16),
+                                        Expanded(child: imageUrlField),
+                                      ],
+                                    );
+                                  },
+                                ),
+                                const SizedBox(height: 4),
+                                LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    final columns = constraints.maxWidth >= 560
+                                        ? 2
+                                        : 1;
+                                    final fields = <Widget>[
+                                      labeledField(
+                                        label: 'Ikon (emoji)',
+                                        field: TextField(
+                                          controller: emojiCtrl,
+                                          enabled: !saving,
+                                          decoration: const InputDecoration(
+                                            hintText: '📦',
+                                            prefixIcon: Icon(
+                                              Icons.emoji_emotions_outlined,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      labeledField(
+                                        label: 'Nama barang',
+                                        field: TextField(
+                                          key: const ValueKey('inventory-name'),
+                                          controller: nameCtrl,
+                                          enabled: !saving,
+                                          decoration: const InputDecoration(
+                                            hintText: 'Contoh: Proyektor',
+                                            prefixIcon: Icon(
+                                              Icons.inventory_2_outlined,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      labeledField(
+                                        label: 'Kode barang',
+                                        field: TextField(
+                                          controller: codeCtrl,
+                                          enabled: !saving,
+                                          decoration: const InputDecoration(
+                                            hintText: 'Contoh: BRG-008',
+                                            prefixIcon: Icon(
+                                              Icons.qr_code_2_rounded,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      labeledField(
+                                        label: 'Kategori',
+                                        field: TextField(
+                                          controller: categoryCtrl,
+                                          enabled: !saving,
+                                          decoration: const InputDecoration(
+                                            hintText: 'Contoh: Elektronik',
+                                            prefixIcon: Icon(
+                                              Icons.category_outlined,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      labeledField(
+                                        label: 'Jumlah total barang',
+                                        field: TextField(
+                                          controller: totalCtrl,
+                                          enabled: !saving,
+                                          keyboardType: TextInputType.number,
+                                          decoration: const InputDecoration(
+                                            hintText: 'Minimal 1',
+                                            prefixIcon: Icon(
+                                              Icons.numbers_rounded,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      labeledField(
+                                        label: 'Durasi pinjam (menit)',
+                                        helper: 'Rentang 5–1440 menit.',
+                                        field: TextField(
+                                          controller: durationCtrl,
+                                          enabled: !saving,
+                                          keyboardType: TextInputType.number,
+                                          decoration: const InputDecoration(
+                                            hintText: '60',
+                                            prefixIcon: Icon(
+                                              Icons.schedule_rounded,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      labeledField(
+                                        label: 'Catatan pengembalian',
+                                        field: TextField(
+                                          controller: noteCtrl,
+                                          enabled: !saving,
+                                          maxLines: 3,
+                                          decoration: const InputDecoration(
+                                            hintText: 'Instruksi atau kondisi saat dikembalikan',
+                                            alignLabelWithHint: true,
+                                            prefixIcon: Icon(
+                                              Icons.notes_rounded,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ];
+                                    if (columns == 1) {
+                                      return Column(children: fields);
+                                    }
+                                    return Wrap(
+                                      spacing: 16,
+                                      runSpacing: 0,
+                                      children: [
+                                        for (
+                                          var index = 0;
+                                          index < fields.length;
+                                          index++
+                                        )
+                                          SizedBox(
+                                            width:
+                                                (constraints.maxWidth - 16) / 2,
+                                            child: fields[index],
+                                          ),
+                                      ],
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Divider(height: 1, color: Theme.of(ctx).dividerColor),
+                        Padding(
+                          padding: EdgeInsets.all(compact ? 16 : 22),
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final cancel = OutlinedButton(
+                                onPressed: saving
+                                    ? null
+                                    : () => Navigator.pop(ctx),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(48),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                child: const Text('Batal'),
+                              );
+                              final save = FilledButton.icon(
+                                onPressed: saving ? null : saveItem,
+                                icon: saving
+                                    ? const SizedBox(
+                                        width: 17,
+                                        height: 17,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.save_outlined),
+                                label: Text(
+                                  saving ? 'Menyimpan...' : 'Simpan barang',
+                                ),
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(48),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                              );
+                              return Row(
+                                children: [
+                                  Expanded(child: cancel),
+                                  const SizedBox(width: 12),
+                                  Expanded(child: save),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      emojiCtrl.dispose();
+      nameCtrl.dispose();
+      codeCtrl.dispose();
+      categoryCtrl.dispose();
+      totalCtrl.dispose();
+      durationCtrl.dispose();
+      noteCtrl.dispose();
+      imageUrlCtrl.dispose();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        _PageTitle(
+          title: 'Kelola Inventaris FTI',
+          subtitle:
+              'Atur kuota, durasi, kode barcode, dan catatan pengembalian.',
+          trailing: ElevatedButton.icon(
+            onPressed: () => _showItemDialog(context),
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Tambah Barang'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _bluePrimary,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+          ),
+        ),
+        if (error != null)
+          _StatusStrip(title: 'Inventaris gagal dimuat', detail: error!),
+        const SizedBox(height: 10),
+        if (items.isEmpty && error == null)
+          const _StatusStrip(
+            title: 'Inventaris masih kosong',
+            detail: 'Tambahkan inventaris untuk mulai menerima peminjaman.',
+          ),
+        if (items.isNotEmpty)
+          _inventoryGrid(
+            context,
+            items,
+            (item) => _InventoryTile(
+              emoji: item.emoji,
+              imageUrl: item.imageUrl,
+              name: item.name,
+              code: item.code,
+              availability: '${item.available} dari ${item.total} tersedia',
+              category: item.category,
+              durationMinutes: item.durationMinutes,
+              available: item.available,
+              total: item.total,
+              onEdit: () => _showItemDialog(context, item: item),
+              onDelete: () => _confirmDeactivation(context, item),
+              onQr: () => onShowQr(item),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+// ==========================================
+// JELAJAHI BARANG (STUDENT EXPLORE)
+// ==========================================

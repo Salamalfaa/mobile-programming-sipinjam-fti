@@ -1,11 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _passwordRecoveryRequestedAtKey = 'auth.passwordRecoveryRequestedAt';
-const _appWebUrl = String.fromEnvironment('APP_WEB_URL');
 
 class InventoryRecord {
   const InventoryRecord({
@@ -193,6 +194,7 @@ class RegistrationRequiresVerification implements Exception {
 abstract interface class AccountBackend {
   Future<LocalAccount?> currentAccount();
   Future<bool> restorePendingPasswordRecovery();
+  Future<bool> handlePasswordRecoveryLink(Uri uri);
   Stream<void> watchAuthState();
   Future<LocalAccount> signIn(String email, String password, String role);
   Future<LocalAccount> registerStudent(
@@ -265,10 +267,11 @@ abstract interface class AccountBackend {
 }
 
 class SupabaseAccountBackend implements AccountBackend {
-  SupabaseAccountBackend({SupabaseClient? client})
+  SupabaseAccountBackend({SupabaseClient? client, this.accountLoader})
     : _client = client ?? Supabase.instance.client;
 
   final SupabaseClient _client;
+  final Future<LocalAccount> Function(User user)? accountLoader;
   @override
   Future<LocalAccount?> currentAccount() async {
     final user = _client.auth.currentUser;
@@ -406,16 +409,8 @@ class SupabaseAccountBackend implements AccountBackend {
     }
   }
 
-  String get _emailRedirectTo {
-    if (!kIsWeb) return 'com.jamilalfaris.sipinjamfti://login-callback/';
-    final configuredUrl = _appWebUrl.trim();
-    return configuredUrl.isEmpty ? Uri.base.origin : configuredUrl;
-  }
-
   String get _passwordRecoveryRedirectTo =>
-      Uri.parse(_emailRedirectTo)
-          .replace(queryParameters: const {'type': 'recovery'})
-          .toString();
+      'com.jamilalfaris.sipinjamfti://login-callback/?type=recovery';
 
   @override
   Future<void> sendPasswordReset(String email) async {
@@ -465,6 +460,32 @@ class SupabaseAccountBackend implements AccountBackend {
       return true;
     }
     return false;
+  }
+
+  @override
+  Future<bool> handlePasswordRecoveryLink(Uri uri) async {
+    if (uri.scheme != 'com.jamilalfaris.sipinjamfti' ||
+        uri.host != 'login-callback' ||
+        uri.queryParameters['type'] != 'recovery') {
+      return false;
+    }
+
+    // Supabase Flutter handles PKCE callback codes from ConfirmationURL itself.
+    if (uri.queryParameters.containsKey('code')) return false;
+
+    final tokenHash = uri.queryParameters['token_hash'];
+    if (tokenHash == null || tokenHash.isEmpty) {
+      throw const FormatException('Tautan reset tidak memiliki token.');
+    }
+
+    final response = await _client.auth.verifyOTP(
+      tokenHash: tokenHash,
+      type: OtpType.recovery,
+    );
+    if (response.session == null) {
+      throw StateError('Supabase tidak membuat sesi pemulihan kata sandi.');
+    }
+    return true;
   }
 
   bool _isPasswordRecoveryCallback(Uri uri) {
@@ -1000,6 +1021,9 @@ class SupabaseAccountBackend implements AccountBackend {
   }
 
   Future<LocalAccount> _loadAccount(User user) async {
+    final profileLoader = accountLoader;
+    if (profileLoader != null) return profileLoader(user);
+
     final row = await _client
         .from('profiles')
         .select(
@@ -1055,4 +1079,487 @@ class SupabaseAccountBackend implements AccountBackend {
           row['activation_notice_pending'] as bool? ?? false,
     );
   }
+}
+
+const _configuredLaravelApiBaseUrl = String.fromEnvironment(
+  'LARAVEL_API_URL',
+);
+
+String get laravelApiBaseUrl {
+  if (_configuredLaravelApiBaseUrl.isNotEmpty) {
+    return _configuredLaravelApiBaseUrl;
+  }
+  if (!kDebugMode) return '';
+
+  final host = !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+      ? '10.0.2.2'
+      : '127.0.0.1';
+  return 'http://$host:8000/api/v1';
+}
+
+/// REST client for the Laravel API. The Supabase access token is sent as a
+/// bearer token; the Supabase service-role key is never used by Flutter.
+class LaravelApiClient {
+  LaravelApiClient({
+    required String baseUrl,
+    required this.accessToken,
+    http.Client? client,
+  }) : _baseUri = Uri.parse(baseUrl.endsWith('/') ? baseUrl : '$baseUrl/'),
+       _client = client ?? _sharedClient;
+
+  static final http.Client _sharedClient = http.Client();
+
+  final Uri _baseUri;
+  final String? Function() accessToken;
+  final http.Client _client;
+
+  Future<dynamic> get(String path) => _send('GET', path);
+
+  Future<dynamic> post(String path, [Map<String, dynamic>? body]) =>
+      _send('POST', path, body);
+
+  Future<dynamic> put(String path, [Map<String, dynamic>? body]) =>
+      _send('PUT', path, body);
+
+  Future<dynamic> patch(String path, [Map<String, dynamic>? body]) =>
+      _send('PATCH', path, body);
+
+  Future<dynamic> delete(String path) => _send('DELETE', path);
+
+  Future<dynamic> _send(
+    String method,
+    String path, [
+    Map<String, dynamic>? body,
+  ]) async {
+    final headers = <String, String>{'Accept': 'application/json'};
+    final token = accessToken();
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
+    if (body != null) headers['Content-Type'] = 'application/json';
+
+    late final http.Response response;
+    try {
+      final request = http.Request(method, _baseUri.resolve(path))
+        ..headers.addAll(headers);
+      if (body != null) request.body = jsonEncode(body);
+      final streamed = await _client
+          .send(request)
+          .timeout(const Duration(seconds: 20));
+      response = await http.Response.fromStream(streamed);
+    } on TimeoutException {
+      throw StateError('Koneksi ke Laravel API melewati batas waktu.');
+    } on http.ClientException catch (error) {
+      throw StateError('Laravel API tidak dapat dihubungi: ${error.message}');
+    }
+
+    dynamic decoded;
+    if (response.body.trim().isNotEmpty) {
+      try {
+        decoded = jsonDecode(response.body);
+      } on FormatException {
+        decoded = response.body;
+      }
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      var message = 'Permintaan ke Laravel API gagal (${response.statusCode}).';
+      if (decoded is Map) {
+        final errors = decoded['errors'];
+        if (errors is Map && errors.isNotEmpty) {
+          final first = errors.values.first;
+          if (first is List && first.isNotEmpty) {
+            message = first.first.toString();
+          }
+        } else if (decoded['message'] is String) {
+          message = decoded['message'] as String;
+        }
+      }
+      throw StateError(message);
+    }
+    if (decoded is Map && decoded.containsKey('data')) return decoded['data'];
+    return decoded;
+  }
+}
+
+/// Keeps Supabase Auth and Storage for the existing sign-in and image flows,
+/// while routing application records through the Laravel REST API.
+class LaravelAccountBackend implements AccountBackend {
+  LaravelAccountBackend({
+    String? apiBaseUrl,
+    SupabaseAccountBackend? identity,
+  }) {
+    final api = LaravelApiClient(
+      baseUrl: apiBaseUrl ?? laravelApiBaseUrl,
+      accessToken: () =>
+          Supabase.instance.client.auth.currentSession?.accessToken,
+    );
+    _api = api;
+    _identity =
+        identity ??
+        SupabaseAccountBackend(
+          accountLoader: (user) async {
+            final row = Map<String, dynamic>.from(
+              await api.get('profiles/${user.id}') as Map,
+            );
+            return LocalAccount.fromProfile(user.id, row, user.email ?? '');
+          },
+        );
+  }
+
+  late final SupabaseAccountBackend _identity;
+  late final LaravelApiClient _api;
+
+  Stream<T> _poll<T>(Future<T> Function() load) async* {
+    while (true) {
+      yield await load();
+      await Future<void>.delayed(const Duration(seconds: 5));
+    }
+  }
+
+  Map<String, dynamic> _map(dynamic value) =>
+      Map<String, dynamic>.from(value as Map);
+
+  List<dynamic> _list(dynamic value) => value as List<dynamic>;
+
+  @override
+  Future<LocalAccount?> currentAccount() => _identity.currentAccount();
+
+  @override
+  Future<bool> restorePendingPasswordRecovery() =>
+      _identity.restorePendingPasswordRecovery();
+
+  @override
+  Future<bool> handlePasswordRecoveryLink(Uri uri) =>
+      _identity.handlePasswordRecoveryLink(uri);
+
+  @override
+  Stream<void> watchAuthState() => _identity.watchAuthState();
+
+  @override
+  Future<LocalAccount> signIn(
+    String email,
+    String password,
+    String role,
+  ) async {
+    await _identity.signIn(email, password, role);
+    return (await currentAccount())!;
+  }
+
+  @override
+  Future<LocalAccount> registerStudent(
+    String email,
+    String password,
+    String name,
+  ) async {
+    await _identity.registerStudent(email, password, name);
+    final account = await currentAccount();
+    if (account == null) {
+      throw const RegistrationRequiresVerification(
+        'Akun berhasil dibuat. Periksa email untuk verifikasi, lalu login.',
+      );
+    }
+    return account;
+  }
+
+  @override
+  Future<LocalAccount?> signInWithGithub() async {
+    await _identity.signInWithGithub();
+    return currentAccount();
+  }
+
+  @override
+  Future<LocalAccount?> signInWithGoogle() async {
+    await _identity.signInWithGoogle();
+    return currentAccount();
+  }
+
+  @override
+  Future<void> sendPasswordReset(String email) =>
+      _identity.sendPasswordReset(email);
+
+  @override
+  Future<void> updatePassword(String password) =>
+      _identity.updatePassword(password);
+
+  @override
+  Stream<void> watchPasswordRecovery() => _identity.watchPasswordRecovery();
+
+  @override
+  Future<void> signOut() => _identity.signOut();
+
+  @override
+  Future<LocalAccount> provisionAccount({
+    required String email,
+    required String password,
+    required String name,
+    required String role,
+  }) => _identity.provisionAccount(
+    email: email,
+    password: password,
+    name: name,
+    role: role,
+  );
+
+  @override
+  Stream<List<LocalAccount>> watchProfiles() => _poll(() async {
+    final rows = _list(await _api.get('profiles'));
+    return rows.map((value) {
+      final row = _map(value);
+      return LocalAccount.fromProfile(
+        row['id'] as String,
+        row,
+        row['email'] as String? ?? '',
+      );
+    }).toList()..sort((a, b) => a.name.compareTo(b.name));
+  });
+
+  @override
+  Future<void> recordPresence() async {
+    await _api.post('presence');
+  }
+
+  @override
+  Future<void> setAccountActive(String uid, bool active) async {
+    await _api.put('accounts/$uid/active', {'active': active});
+  }
+
+  @override
+  Stream<bool> watchAccountActive(String uid) =>
+      _poll(() async => await _api.get('profiles/$uid/active') as bool)
+          .distinct();
+
+  @override
+  Future<bool> consumeActivationNotice() async =>
+      await _api.post('activation-notice/consume') as bool;
+
+  @override
+  Future<Map<String, List<StudentProfileOption>>>
+  loadStudentProfileOptions() async {
+    final options = <String, List<StudentProfileOption>>{
+      'prodi': [],
+      'angkatan': [],
+      'kelas': [],
+    };
+    for (final value in _list(await _api.get('profile-options'))) {
+      final option = StudentProfileOption.fromDocument(_map(value));
+      options[option.kind]?.add(option);
+    }
+    return options;
+  }
+
+  @override
+  Future<void> saveStudentProfileOption({
+    String? id,
+    required String kind,
+    required String value,
+  }) async {
+    await _api.post('profile-options', {
+      'id': ?id,
+      'kind': kind,
+      'value': value.trim(),
+    });
+  }
+
+  @override
+  Future<void> deactivateStudentProfileOption(String id) async {
+    await _api.delete('profile-options/$id');
+  }
+
+  @override
+  Future<void> updateStudentAcademicProfile({
+    required String uid,
+    required String prodi,
+    required String angkatan,
+    required String kelas,
+  }) async {
+    await _api.put('profiles/$uid/academics', {
+      'prodi': prodi,
+      'angkatan': angkatan,
+      'kelas': kelas,
+    });
+  }
+
+  @override
+  Future<String?> deleteStudentAccount(String uid) =>
+      _identity.deleteStudentAccount(uid);
+
+  @override
+  Stream<List<InventoryRecord>> watchInventory() => _poll(() async {
+    final rows = _list(await _api.get('inventory'));
+    return rows
+        .map((value) => InventoryRecord.fromDocument(_map(value)))
+        .toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+  });
+
+  Map<String, dynamic> _inventoryPayload(InventoryRecord item) => {
+    'emoji': item.emoji,
+    'name': item.name,
+    'code': item.code,
+    'category': item.category,
+    'total': item.total,
+    'duration_minutes': item.durationMinutes,
+    'return_note': item.returnNote,
+    'image_url': item.imageUrl,
+  };
+
+  @override
+  Future<void> createInventory(InventoryRecord item) async {
+    await _api.post('inventory', _inventoryPayload(item));
+  }
+
+  @override
+  Future<void> updateInventory(InventoryRecord item) async {
+    await _api.put('inventory/${item.id}', _inventoryPayload(item));
+  }
+
+  @override
+  Future<void> deactivateInventory(String itemId) async {
+    await _api.delete('inventory/$itemId');
+  }
+
+  @override
+  Future<String> uploadInventoryImage(
+    Uint8List bytes, {
+    String contentType = 'image/jpeg',
+  }) => _identity.uploadInventoryImage(bytes, contentType: contentType);
+
+  @override
+  Future<void> deleteInventoryImage(String imageUrl) =>
+      _identity.deleteInventoryImage(imageUrl);
+
+  @override
+  Future<String> getInventoryQrToken(String itemId) async =>
+      await _api.get('inventory/$itemId/qr') as String;
+
+  @override
+  Future<void> requestLoan(InventoryRecord item, String qrToken) async {
+    await _api.post('loans', {'item_id': item.id, 'qr_token': qrToken});
+  }
+
+  @override
+  Stream<List<LoanRecord>> watchLoans(LocalAccount account) => _poll(() async {
+    final rows = _list(await _api.get('loans'));
+    return rows.map((value) => LoanRecord.fromDocument(_map(value))).toList()
+      ..sort(
+        (a, b) => (b.startedAt ?? DateTime(1970)).compareTo(
+          a.startedAt ?? DateTime(1970),
+        ),
+      );
+  });
+
+  @override
+  Future<void> markLoanReturned(String loanId) async {
+    await _api.patch('loans/$loanId/returned');
+  }
+
+  @override
+  Future<void> deleteLoanRecord(String loanId) async {
+    await _api.delete('loans/$loanId');
+  }
+
+  @override
+  Future<void> updateLoanNote(String loanId, String note) async {
+    await _api.patch('loans/$loanId/note', {'note': note});
+  }
+
+  @override
+  Future<String> approveLoan(String loanId) async =>
+      await _api.post('loans/$loanId/approve') as String;
+
+  @override
+  Future<String> getLoanQrToken(String loanId) async =>
+      await _api.get('loans/$loanId/qr') as String;
+
+  @override
+  Future<void> confirmLoanQr(String token) async {
+    await _api.post('loans/confirm-qr', {'token': token});
+  }
+
+  @override
+  Future<void> rejectLoan(String loanId) async {
+    await _api.post('loans/$loanId/reject');
+  }
+
+  @override
+  Future<Map<String, dynamic>> loadProfile(String uid) async {
+    final row = _map(await _api.get('profiles/$uid'));
+    return {
+      ...row,
+      'photoUrl': row['photo_path'] as String? ?? '',
+      'ktmUrl': row['ktm_path'] as String? ?? '',
+    };
+  }
+
+  @override
+  Future<void> saveDisplayPreferences(
+    String uid,
+    Map<String, dynamic> preferences,
+  ) async {
+    await _api.put('profiles/$uid/preferences', {'preferences': preferences});
+  }
+
+  @override
+  Future<void> saveProfile(String uid, Map<String, dynamic> fields) async {
+    const columns = {
+      'name': 'name',
+      'nim': 'nim',
+      'prodi': 'prodi',
+      'angkatan': 'angkatan',
+      'kelas': 'kelas',
+      'alamat': 'alamat',
+      'photoUrl': 'photo_path',
+      'ktmUrl': 'ktm_path',
+    };
+    final payload = <String, dynamic>{};
+    for (final entry in columns.entries) {
+      if (fields.containsKey(entry.key)) {
+        payload[entry.value] = fields[entry.key];
+      }
+    }
+    if (payload.isNotEmpty) await _api.put('profiles/$uid', payload);
+  }
+
+  @override
+  Future<bool> hasVerifiedSchoolEmail(String uid) async {
+    final profile = await _api.get('profiles/$uid') as Map;
+    return profile['school_email_verified'] as bool? ?? false;
+  }
+
+  @override
+  Stream<bool> watchVerifiedSchoolEmail(String uid) =>
+      _poll(() => hasVerifiedSchoolEmail(uid)).distinct();
+
+  @override
+  Future<void> requestSchoolEmailVerification(String email) async {
+    final normalized = email.trim().toLowerCase();
+    if (!RegExp(r'^[^@\s]+@mhs\.unhasy\.ac\.id$').hasMatch(normalized)) {
+      throw ArgumentError(
+        'Gunakan email mahasiswa resmi berdomain @mhs.unhasy.ac.id.',
+      );
+    }
+    await _api.post('me/school-email-verification', {'email': normalized});
+    try {
+      await Supabase.instance.client.auth.signInWithOtp(
+        email: normalized,
+        shouldCreateUser: true,
+        data: {'school_email_verification': true},
+      );
+    } catch (_) {
+      await _api.delete('me/school-email-verification');
+      rethrow;
+    }
+  }
+
+  @override
+  Future<String> uploadProfileImage(String uid, String kind, Uint8List bytes) =>
+      _identity.uploadProfileImage(uid, kind, bytes);
+
+  @override
+  Future<void> deleteProfileImage(String path) =>
+      _identity.deleteProfileImage(path);
+
+  @override
+  Future<Uint8List?> loadProfileImage(String path) =>
+      _identity.loadProfileImage(path);
 }

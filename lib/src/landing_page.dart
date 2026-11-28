@@ -1,0 +1,1408 @@
+part of '../main.dart';
+
+class _LandingPage extends StatefulWidget {
+  const _LandingPage({
+    required this.emailController,
+    required this.passwordController,
+    required this.nameController,
+    required this.role,
+    required this.registering,
+    required this.busy,
+    required this.onRoleChanged,
+    required this.onRegisterChanged,
+    required this.onSubmit,
+    required this.onGithub,
+    required this.onGoogle,
+    required this.onPasswordReset,
+    required this.authCardKey,
+  });
+
+  final TextEditingController emailController;
+  final TextEditingController passwordController;
+  final TextEditingController nameController;
+  final String role;
+  final bool registering;
+  final bool busy;
+  final ValueChanged<String> onRoleChanged;
+  final ValueChanged<bool> onRegisterChanged;
+  final VoidCallback onSubmit;
+  final VoidCallback onGithub;
+  final VoidCallback onGoogle;
+  final VoidCallback onPasswordReset;
+  final GlobalKey authCardKey;
+
+  @override
+  State<_LandingPage> createState() => _LandingPageState();
+}
+
+class _LandingPageState extends State<_LandingPage>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _bgAnimController;
+
+  @override
+  void initState() {
+    super.initState();
+    _bgAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    )..forward();
+  }
+
+  @override
+  void dispose() {
+    _bgAnimController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: _navyBg,
+      body: Stack(
+        children: [
+          // Background Aesthetic Glowing Mesh Particles
+          AnimatedBuilder(
+            animation: _bgAnimController,
+            builder: (context, child) {
+              final val = _bgAnimController.value;
+              return CustomPaint(
+                size: Size.infinite,
+                painter: _HeroMeshPainter(progress: val),
+              );
+            },
+          ),
+          SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final wide = constraints.maxWidth >= 960;
+                final compact = constraints.maxWidth <= 600;
+                final authCard = _AuthCard(
+                  key: widget.authCardKey,
+                  emailController: widget.emailController,
+                  passwordController: widget.passwordController,
+                  nameController: widget.nameController,
+                  role: widget.role,
+                  registering: widget.registering,
+                  busy: widget.busy,
+                  onRoleChanged: widget.onRoleChanged,
+                  onRegisterChanged: widget.onRegisterChanged,
+                  onSubmit: widget.onSubmit,
+                  onGithub: widget.onGithub,
+                  onGoogle: widget.onGoogle,
+                  onPasswordReset: widget.onPasswordReset,
+                );
+                return SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1280),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: wide ? 32 : (compact ? 16 : 24),
+                          vertical: compact ? 12 : 20,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _entrance(
+                              start: 0,
+                              end: .42,
+                              child: _LandingHeader(
+                                onSignIn: () {
+                                  final target =
+                                      widget.authCardKey.currentContext;
+                                  if (target != null) {
+                                    Scrollable.ensureVisible(
+                                      target,
+                                      duration: const Duration(
+                                        milliseconds: 400,
+                                      ),
+                                      curve: Curves.easeOutCubic,
+                                      alignment: .8,
+                                    );
+                                  }
+                                },
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            if (wide)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Expanded(
+                                    child: _entrance(
+                                      start: .2,
+                                      end: .72,
+                                      child: const _HeroContent(),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 48),
+                                  SizedBox(
+                                    width: 440,
+                                    child: _entrance(
+                                      start: .38,
+                                      end: .9,
+                                      child: authCard,
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else
+                              Column(
+                                children: [
+                                  _entrance(
+                                    start: .2,
+                                    end: .72,
+                                    child: const _HeroContent(),
+                                  ),
+                                  const SizedBox(height: 28),
+                                  _entrance(
+                                    start: .38,
+                                    end: .9,
+                                    child: authCard,
+                                  ),
+                                ],
+                              ),
+                            const SizedBox(height: 24),
+                            _entrance(
+                              start: .58,
+                              end: 1,
+                              child: const _FtiWebsiteBanner(),
+                            ),
+                            const SizedBox(height: 32),
+                            _entrance(
+                              start: .72,
+                              end: 1,
+                              child: const _LandingFooter(),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _entrance({
+    required double start,
+    required double end,
+    required Widget child,
+  }) {
+    final animation = CurvedAnimation(
+      parent: _bgAnimController,
+      curve: Interval(start, end, curve: Curves.easeOutCubic),
+    );
+    return AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (context, child) => Opacity(
+        opacity: animation.value,
+        child: Transform.translate(
+          offset: Offset(0, 24 * (1 - animation.value)),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+// Background Mesh Animation Painter
+class _HeroMeshPainter extends CustomPainter {
+  _HeroMeshPainter({required this.progress});
+
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint1 = Paint()
+      ..color = _bluePrimary.withValues(alpha: 0.25)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 90);
+
+    final paint2 = Paint()
+      ..color = _cyanGlow.withValues(alpha: 0.18)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 110);
+
+    final paint3 = Paint()
+      ..color = _purpleAccent.withValues(alpha: 0.15)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 100);
+
+    final dx1 = size.width * (0.2 + 0.15 * math.sin(progress * math.pi * 2));
+    final dy1 = size.height * (0.2 + 0.1 * math.cos(progress * math.pi * 2));
+
+    final dx2 = size.width * (0.8 - 0.2 * math.cos(progress * math.pi * 2));
+    final dy2 = size.height * (0.6 + 0.15 * math.sin(progress * math.pi * 2));
+
+    final dx3 = size.width * (0.5 + 0.1 * math.sin(progress * math.pi * 2));
+    final dy3 = size.height * (0.85 - 0.1 * math.cos(progress * math.pi * 2));
+
+    canvas.drawCircle(Offset(dx1, dy1), size.width * 0.3, paint1);
+    canvas.drawCircle(Offset(dx2, dy2), size.width * 0.35, paint2);
+    canvas.drawCircle(Offset(dx3, dy3), size.width * 0.25, paint3);
+  }
+
+  @override
+  bool shouldRepaint(covariant _HeroMeshPainter oldDelegate) =>
+      oldDelegate.progress != progress;
+}
+
+// ==========================================
+// BANNER UTAMA DENGAN AKSES LAYANAN SEVIMA & FTI
+// ==========================================
+class _FtiWebsiteBanner extends StatelessWidget {
+  const _FtiWebsiteBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF0F2B48), Color(0xFF1E426D), Color(0xFF0F3B5F)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: _blueAccent.withValues(alpha: 0.4),
+          width: 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: _blueAccent.withValues(alpha: 0.15),
+            blurRadius: 25,
+            spreadRadius: 2,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: Padding(
+            padding: const EdgeInsets.all(22),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final content = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      alignment: WrapAlignment.start,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 10,
+                      runSpacing: 6,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _emeraldAccent.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(30),
+                            border: Border.all(
+                              color: _emeraldAccent.withValues(alpha: 0.5),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _PulsingDot(),
+                              SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  'PORTAL AKADEMIK RESMI',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Color(0xFF6EE7B7),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.8,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Text(
+                          'UNHASY Tebuireng Jombang',
+                          style: TextStyle(
+                            color: _blueAccent,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Akses Layanan Siakad Cloud, EdLink Daring & FTI UNHASY',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        height: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Akses portal SEVIMA Platforms untuk KRS/KHS Nilai, '
+                      'EdLink untuk perkuliahan daring, maupun ujian UTS dan '
+                      'UAS, dan Website Resmi Fakultas Teknologi Informasi '
+                      'UNHASY Tebuireng Jombang.',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.8),
+                        fontSize: 12,
+                        height: 1.5,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    // Quick Action Shortcuts Inside Banner
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        _QuickBannerChip(
+                          icon: Icons.school_rounded,
+                          label: 'Siakad Cloud',
+                          color: _blueAccent,
+                          onTap: () => _launchUrlHelper(
+                            context,
+                            'https://unhasy.siakadcloud.com/gate/login',
+                            'Siakad Cloud UNHASY',
+                          ),
+                        ),
+                        _QuickBannerChip(
+                          icon: Icons.laptop_chromebook_rounded,
+                          label: 'EdLink SEVIMA',
+                          color: _emeraldAccent,
+                          onTap: () => _launchUrlHelper(
+                            context,
+                            'https://edlink.id/login?r=%2Fclasses&sso_attempt=1',
+                            'EdLink SEVIMA',
+                          ),
+                        ),
+                        _QuickBannerChip(
+                          icon: Icons.language_rounded,
+                          label: 'Website FTI',
+                          color: _purpleAccent,
+                          onTap: () => _launchUrlHelper(
+                            context,
+                            'https://fti.unhasy.ac.id/',
+                            'Website FTI UNHASY',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                );
+
+                return content;
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickBannerChip extends StatelessWidget {
+  const _QuickBannerChip({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: color.withValues(alpha: 0.4)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: 14),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.open_in_new, color: color, size: 10),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PulsingDot extends StatefulWidget {
+  const _PulsingDot();
+
+  @override
+  State<_PulsingDot> createState() => _PulsingDotState();
+}
+
+class _PulsingDotState extends State<_PulsingDot> {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 8,
+      height: 8,
+      decoration: const BoxDecoration(
+        color: _emeraldAccent,
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(color: _emeraldAccent, blurRadius: 6, spreadRadius: 2),
+        ],
+      ),
+    );
+  }
+}
+
+// ==========================================
+// LANDING HEADER
+// ==========================================
+class _LandingHeader extends StatelessWidget {
+  const _LandingHeader({required this.onSignIn});
+
+  final VoidCallback onSignIn;
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width <= 640;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          if (compact) Expanded(child: _Brand(compact: true)) else _Brand(),
+          if (!compact)
+            Row(
+              children: [
+                ElevatedButton(
+                  onPressed: onSignIn,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _bluePrimary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: const Text('Portal Pengguna ↗'),
+                ),
+              ],
+            )
+          else
+            Row(
+              children: [
+                IconButton.filled(
+                  tooltip: 'Masuk ke portal',
+                  onPressed: onSignIn,
+                  icon: const Icon(Icons.login),
+                  style: IconButton.styleFrom(backgroundColor: _bluePrimary),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class GitHubLogoIcon extends StatelessWidget {
+  const GitHubLogoIcon({
+    super.key,
+    this.size = 20,
+    this.color = const Color(0xFF24292F),
+  });
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _GitHubLogoPainter(color: color)),
+    );
+  }
+}
+
+class _GitHubLogoPainter extends CustomPainter {
+  const _GitHubLogoPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+
+    final scale = size.width / 24.0;
+    canvas.scale(scale, scale);
+
+    final path = Path()
+      ..moveTo(12, 0)
+      ..cubicTo(5.37, 0, 0, 5.37, 0, 12)
+      ..cubicTo(0, 17.31, 3.435, 21.795, 8.205, 23.385)
+      ..cubicTo(8.805, 23.49, 9.03, 23.13, 9.03, 22.815)
+      ..cubicTo(9.03, 22.53, 9.015, 21.585, 9.015, 20.58)
+      ..cubicTo(6, 21.135, 5.22, 19.845, 4.98, 19.17)
+      ..cubicTo(4.845, 18.825, 4.26, 17.76, 3.75, 17.475)
+      ..cubicTo(3.33, 17.25, 2.73, 16.695, 3.735, 16.68)
+      ..cubicTo(4.68, 16.665, 5.355, 17.55, 5.58, 17.91)
+      ..cubicTo(6.66, 19.725, 8.385, 19.215, 9.075, 18.9)
+      ..cubicTo(9.18, 18.12, 9.495, 17.595, 9.84, 17.295)
+      ..cubicTo(7.17, 16.995, 4.38, 15.96, 4.38, 11.37)
+      ..cubicTo(4.38, 10.065, 4.845, 8.985, 5.61, 8.145)
+      ..cubicTo(5.49, 7.845, 5.07, 6.615, 5.73, 4.965)
+      ..cubicTo(5.73, 4.965, 6.735, 4.65, 9.03, 6.195)
+      ..cubicTo(9.99, 5.925, 11.01, 5.79, 12.03, 5.79)
+      ..cubicTo(13.05, 5.79, 14.07, 5.925, 15.03, 6.195)
+      ..cubicTo(17.325, 4.635, 18.33, 4.965, 18.33, 4.965)
+      ..cubicTo(18.99, 6.615, 18.57, 7.845, 18.45, 8.145)
+      ..cubicTo(19.215, 8.985, 19.68, 10.05, 19.68, 11.37)
+      ..cubicTo(19.68, 15.975, 16.875, 16.995, 14.205, 17.295)
+      ..cubicTo(14.64, 17.67, 15.015, 18.39, 15.015, 19.515)
+      ..cubicTo(15.015, 21.12, 15, 22.41, 15, 22.815)
+      ..cubicTo(15, 23.13, 15.225, 23.505, 15.825, 23.385)
+      ..cubicTo(20.565, 21.795, 24, 17.31, 24, 12)
+      ..cubicTo(24, 5.37, 18.63, 0, 12, 0)
+      ..close();
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _GitHubLogoPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+class _SiPinjamLogo extends StatelessWidget {
+  const _SiPinjamLogo({this.size = 52});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      padding: EdgeInsets.all(size * 0.1),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(size * 0.3),
+        boxShadow: [
+          BoxShadow(
+            color: _blueAccent.withValues(alpha: 0.3),
+            blurRadius: size * 0.35,
+            offset: Offset(0, size * 0.11),
+          ),
+        ],
+      ),
+      child: Image.asset(
+        "online-website/Universitas Hasyim Asy'ari.png",
+        fit: BoxFit.contain,
+        errorBuilder: (_, _, _) =>
+            const Icon(Icons.account_balance, color: _bluePrimary),
+      ),
+    );
+  }
+}
+
+class _Brand extends StatelessWidget {
+  const _Brand({this.compact = false});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _SiPinjamLogo(size: compact ? 42 : 52),
+        SizedBox(width: compact ? 10 : 14),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'SiPinjam FTI',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: compact ? 16 : 20,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              Text(
+                'UNIVERSITAS HASYIM ASY’ARI',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.7),
+                  fontSize: compact ? 9 : 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _HeroContent extends StatelessWidget {
+  const _HeroContent();
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 11 : 14,
+              vertical: compact ? 7 : 8,
+            ),
+            decoration: BoxDecoration(
+              color: _blueAccent.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(30),
+              border: Border.all(color: _blueAccent.withValues(alpha: 0.4)),
+            ),
+            child: const Wrap(
+              alignment: WrapAlignment.start,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                Icon(Icons.stars_rounded, color: _blueAccent, size: 16),
+                Text(
+                  'LAYANAN DIGITAL PERLENGKAPAN KAMPUS',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: _blueAccent,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(height: compact ? 16 : 20),
+          Text.rich(
+            TextSpan(
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: compact ? 31 : 42,
+                height: 1.1,
+                fontWeight: FontWeight.w900,
+                letterSpacing: -1.5,
+              ),
+              children: [
+                TextSpan(text: 'Pinjam Fasilitas FTI, '),
+                TextSpan(
+                  text: 'Praktis & Terdata.',
+                  style: TextStyle(
+                    color: _blueAccent,
+                    shadows: [Shadow(color: _blueAccent, blurRadius: 20)],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(height: compact ? 12 : 16),
+          Text(
+            'Portal peminjaman fasilitas dan barang inventaris resmi Fakultas Teknologi Informasi UNHASY Tebuireng Jombang. Mahasiswa & Admin dapat mengelola peminjaman dalam satu tempat.',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.75),
+              fontSize: compact ? 14 : 15,
+              height: 1.6,
+            ),
+          ),
+          SizedBox(height: compact ? 20 : 28),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              _FeatureCard(
+                icon: Icons.inventory_2_rounded,
+                title: 'Inventaris Terdata',
+                description:
+                    'Cek daftar barang & ketersediaan secara langsung.',
+                width: _featureCardWidth(context, compact),
+              ),
+              _FeatureCard(
+                icon: Icons.electric_bolt_rounded,
+                title: 'Akses Lengkap',
+                description:
+                    'Mahasiswa dapat mengakses fitur kelola inventaris.',
+                width: _featureCardWidth(context, compact),
+              ),
+              _FeatureCard(
+                icon: Icons.verified_rounded,
+                title: 'Resmi FTI UNHASY',
+                description: 'Terhubung dengan ekosistem kampus Tebuireng.',
+                width: _featureCardWidth(context, compact),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FeatureCard extends StatelessWidget {
+  const _FeatureCard({
+    required this.icon,
+    required this.title,
+    required this.description,
+    required this.width,
+  });
+
+  final IconData icon;
+  final String title;
+  final String description;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.08),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: _blueAccent.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(icon, color: _blueAccent, size: 20),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              description,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.65),
+                fontSize: 10,
+                height: 1.4,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+double _featureCardWidth(BuildContext context, bool compact) {
+  if (!compact) return 200;
+  return ((MediaQuery.sizeOf(context).width - 64) / 2)
+      .clamp(124, 200)
+      .toDouble();
+}
+
+// ==========================================
+// KARTU AUTHENTIKASI (MASUK / DAFTAR)
+// ==========================================
+class _AuthCard extends StatelessWidget {
+  const _AuthCard({
+    required this.emailController,
+    required this.passwordController,
+    required this.nameController,
+    required this.role,
+    required this.registering,
+    required this.busy,
+    required this.onRoleChanged,
+    required this.onRegisterChanged,
+    required this.onSubmit,
+    required this.onGithub,
+    required this.onGoogle,
+    required this.onPasswordReset,
+    super.key,
+  });
+
+  final TextEditingController emailController;
+  final TextEditingController passwordController;
+  final TextEditingController nameController;
+  final String role;
+  final bool registering;
+  final bool busy;
+  final ValueChanged<String> onRoleChanged;
+  final ValueChanged<bool> onRegisterChanged;
+  final VoidCallback onSubmit;
+  final VoidCallback onGithub;
+  final VoidCallback onGoogle;
+  final VoidCallback onPasswordReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width <= 600;
+    return Container(
+      padding: EdgeInsets.all(compact ? 18 : 28),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: const Color(0xFFE8EEF5)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.2),
+            blurRadius: 34,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 260),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.04),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+            child: Column(
+              key: ValueKey(registering),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  registering ? 'Pendaftaran Mahasiswa' : 'Selamat Datang',
+                  style: const TextStyle(
+                    color: _navyDark,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  registering
+                      ? 'Buat akun mahasiswa untuk mengakses seluruh portal.'
+                      : 'Masuk ke SiPinjam FTI UNHASY Tebuireng Jombang.',
+                  style: const TextStyle(
+                    color: _textMuted,
+                    fontSize: 13,
+                    height: 1.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF1F5F9),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                _AuthTab(
+                  title: 'Masuk',
+                  selected: !registering,
+                  onTap: () => onRegisterChanged(false),
+                ),
+                _AuthTab(
+                  title: 'Daftar Mahasiswa',
+                  selected: registering,
+                  onTap: () => onRegisterChanged(true),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeInOutCubic,
+            alignment: Alignment.topCenter,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 260),
+              reverseDuration: const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SizeTransition(
+                  sizeFactor: animation,
+                  alignment: Alignment.topCenter,
+                  child: child,
+                ),
+              ),
+              child: registering
+                  ? Column(
+                      key: const ValueKey('register-fields'),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const _FieldLabel('Nama Lengkap (sesuai KTM)'),
+                        TextField(
+                          controller: nameController,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: const InputDecoration(
+                            hintText: 'Masukkan nama Anda',
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                    )
+                  : Column(
+                      key: const ValueKey('login-roles'),
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _RoleButton(
+                                label: 'Administrator',
+                                detail: 'Akses administrator',
+                                icon: Icons.shield_rounded,
+                                selected: role == 'admin',
+                                onTap: () => onRoleChanged('admin'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _RoleButton(
+                                label: 'Mahasiswa',
+                                detail: 'Akses mahasiswa',
+                                icon: Icons.school_rounded,
+                                selected: role == 'mhs',
+                                onTap: () => onRoleChanged('mhs'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                    ),
+            ),
+          ),
+          const _FieldLabel('Email Akun'),
+          TextField(
+            controller: emailController,
+            keyboardType: TextInputType.emailAddress,
+            decoration: const InputDecoration(hintText: 'nama@email.com'),
+          ),
+          const SizedBox(height: 14),
+          const _FieldLabel('Kata Sandi'),
+          TextField(
+            controller: passwordController,
+            obscureText: true,
+            decoration: InputDecoration(
+              hintText: registering
+                  ? 'Minimal 6 karakter'
+                  : 'Masukkan kata sandi',
+            ),
+            onSubmitted: (_) => onSubmit(),
+          ),
+          const SizedBox(height: 20),
+          ElevatedButton(
+            key: const ValueKey('auth-submit'),
+            onPressed: busy ? null : onSubmit,
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+              backgroundColor: _bluePrimary,
+              foregroundColor: Colors.white,
+              elevation: 3,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              textStyle: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
+              ),
+            ),
+            child: busy
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: Colors.white,
+                    ),
+                  )
+                : Text(registering ? 'Buat Akun Mahasiswa' : 'Masuk Portal'),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeInOutCubic,
+            alignment: Alignment.topCenter,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 240),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SizeTransition(
+                  sizeFactor: animation,
+                  alignment: Alignment.topCenter,
+                  child: child,
+                ),
+              ),
+              child: !registering && role == 'mhs'
+                  ? Column(
+                      key: const ValueKey('social-sign-in'),
+                      children: [
+                        const _DividerLabel(),
+                        OutlinedButton(
+                          key: const ValueKey('sign-in-google'),
+                          onPressed: busy ? null : onGoogle,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(50),
+                            foregroundColor: _navyDark,
+                            side: const BorderSide(color: _lineBorder),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                'G',
+                                key: ValueKey('google-logo'),
+                                style: TextStyle(
+                                  color: Color(0xFF4285F4),
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  'Lanjutkan dengan Google',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        OutlinedButton(
+                          key: const ValueKey('sign-in-github'),
+                          onPressed: busy ? null : onGithub,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(50),
+                            foregroundColor: _navyDark,
+                            side: const BorderSide(color: _lineBorder),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              GitHubLogoIcon(
+                                key: ValueKey('github-logo'),
+                                size: 20,
+                                color: Color(0xFF24292F),
+                              ),
+                              SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  'Lanjutkan dengan GitHub',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    )
+                  : const SizedBox(
+                      key: ValueKey('no-social-sign-in'),
+                      width: double.infinity,
+                    ),
+            ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeInOutCubic,
+            alignment: Alignment.topCenter,
+            child: !registering
+                ? Align(
+                    key: const ValueKey('password-reset-link'),
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: busy ? null : onPasswordReset,
+                      child: const Text('Lupa kata sandi?'),
+                    ),
+                  )
+                : const SizedBox(
+                    key: ValueKey('no-password-reset-link'),
+                    width: double.infinity,
+                  ),
+          ),
+          if (!registering) const SizedBox(height: 6),
+          Text(
+            registering
+                ? 'Pendaftaran membuat akun Mahasiswa. Akun Administrator hanya dibuat oleh administrator yang berwenang.'
+                : 'Gunakan akun kampus yang telah terdaftar. Tidak ada akun demo pada sistem ini.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: _textMuted,
+              fontSize: 11,
+              height: 1.4,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AuthTab extends StatelessWidget {
+  const _AuthTab({
+    required this.title,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeInOutCubic,
+        decoration: BoxDecoration(
+          color: selected ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: _navyDark.withValues(alpha: 0.1),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : const [],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Center(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    color: selected ? _bluePrimary : _textMuted,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RoleButton extends StatelessWidget {
+  const _RoleButton({
+    required this.label,
+    required this.detail,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final String detail;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: selected ? _bluePrimary.withValues(alpha: 0.08) : Colors.white,
+          border: Border.all(
+            color: selected ? _bluePrimary : _lineBorder,
+            width: selected ? 2 : 1,
+          ),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: selected ? _bluePrimary : _textMuted),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: selected ? _bluePrimary : _textMain,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                    ),
+                  ),
+                  Text(
+                    detail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: _textMuted, fontSize: 9),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Text(
+      label,
+      style: const TextStyle(
+        color: _textMain,
+        fontWeight: FontWeight.w700,
+        fontSize: 12,
+      ),
+    ),
+  );
+}
+
+class _DividerLabel extends StatelessWidget {
+  const _DividerLabel();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 16),
+      child: Row(
+        children: [
+          Expanded(child: Divider(color: _lineBorder)),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12),
+            child: Text(
+              'atau masuk via',
+              style: TextStyle(color: _textMuted, fontSize: 11),
+            ),
+          ),
+          Expanded(child: Divider(color: _lineBorder)),
+        ],
+      ),
+    );
+  }
+}
+
+class _LandingFooter extends StatelessWidget {
+  const _LandingFooter();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        children: [
+          Text(
+            '© ${DateTime.now().year} SiPinjam FTI UNHASY · Universitas Hasyim Asy\'ari Tebuireng Jombang',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.5),
+              fontSize: 11,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ==========================================
+// PORTAL DASHBOARD (SETELAH MASUK)
+// ==========================================

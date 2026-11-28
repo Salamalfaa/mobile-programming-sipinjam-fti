@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: sipinjam-fti-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: APP_KEY
+        sync: false
+      - key: LOG_CHANNEL
+        value: stderr
+      - key: LOG_LEVEL
+        value: info
+      - key: DB_CONNECTION
+        value: pgsql
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        sync: false
+      - key: DB_DATABASE
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_SSLMODE
+        value: require
+      - key: SUPABASE_URL
+        value: https://dgjvxojxtrmgdziitvae.supabase.co
+      - key: SUPABASE_JWKS_URL
+        value: https://dgjvxojxtrmgdziitvae.supabase.co/auth/v1/.well-known/jwks.json
+      - key: FRONTEND_ORIGINS
+        sync: false

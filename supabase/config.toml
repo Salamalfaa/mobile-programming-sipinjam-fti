@@ -18,6 +18,9 @@ verify_jwt = true
 [functions.verify-student-email]
 verify_jwt = false
 
+[functions.password-recovery-redirect]
+verify_jwt = false
+
 [functions.complete-school-email-verification]
 verify_jwt = true
 

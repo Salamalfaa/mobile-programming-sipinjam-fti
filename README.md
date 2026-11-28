@@ -1,10 +1,20 @@
 # SiPinjam FTI UNHASY
 
-Aplikasi Flutter peminjaman inventaris FTI UNHASY. Backend yang disiapkan
-menggunakan Supabase Auth, PostgreSQL, Realtime, Storage, dan Edge Functions.
-Klien Flutter menggunakan URL dan publishable key Supabase dari
-`--dart-define`; nilai bawaan proyek tersedia di `lib/main.dart`. Publishable
-key memang digunakan pada aplikasi klien dan bukan pengganti kebijakan RLS.
+Aplikasi peminjaman inventaris FTI UNHASY menggunakan Flutter sebagai
+frontend, Laravel sebagai backend REST API, dan PostgreSQL yang di-host oleh
+Supabase sebagai database. Operasi profil, inventaris, opsi/status akun, dan
+peminjaman berjalan melalui Laravel. Supabase Auth tetap menangani login,
+OAuth, reset kata sandi, dan verifikasi email; Supabase Edge Functions masih
+menangani pembuatan serta penghapusan akun. Supabase Storage menyimpan foto
+profil, KTM, dan gambar inventaris. Flutter mengirim access token Supabase
+sebagai Bearer token ke Laravel. Laravel memvalidasi tanda tangan token dan
+role sebelum mengakses PostgreSQL. Kredensial database dan JWT secret hanya
+berada di environment server Laravel.
+
+Konfigurasi Laravel dan koneksi PostgreSQL Supabase dijelaskan di bagian
+setup lokal di bawah. Jalankan migrasi schema Supabase yang sudah ada sebelum
+menjalankan API. Publishable key tetap berada di Flutter untuk Auth dan
+Storage, dan tidak menggantikan kebijakan RLS.
 
 ## Membuat project Supabase
 
@@ -26,8 +36,9 @@ key memang digunakan pada aplikasi klien dan bukan pengganti kebijakan RLS.
    npx supabase link --project-ref PROJECT_REFERENCE
    ```
 
-5. Terapkan schema PostgreSQL, RLS, storage bucket/policies, dan publikasi
-   Realtime ke project online:
+5. Terapkan schema PostgreSQL, RLS, dan storage bucket/policies ke project
+   online. Migrasi juga menjaga publikasi Supabase Realtime, meski pembaruan
+   data aplikasi kini diambil melalui Laravel API:
 
    ```powershell
    npx supabase db push
@@ -169,18 +180,21 @@ key memang digunakan pada aplikasi klien dan bukan pengganti kebijakan RLS.
    `com.jamilalfaris.sipinjamfti://login-callback/`.
    `localhost:3000` tidak boleh muncul pada tautan konfirmasi ini. Email login
    utama tidak berubah. Jika aplikasi sedang terbuka, status verifikasi
-   diperbarui melalui Realtime tanpa logout. Daftar pinjaman dan pengajuan
+   diperbarui melalui polling Laravel API tanpa logout. Daftar pinjaman dan pengajuan
    peminjaman dikunci
    sebelum email terverifikasi. Administrator maupun mahasiswa dapat meminta
    reset kata sandi dari halaman masuk dengan memasukkan email yang terdaftar
-   pada akun tersebut. Supabase mengirim tautan ke alamat email akun
-   (termasuk Gmail bila itulah email akun), lalu aplikasi menampilkan form
-   untuk menyimpan kata sandi baru. Tautan recovery membawa sesi PKCE ke origin
-   aplikasi; status permintaan disimpan lokal agar form tetap muncul meskipun
-   Supabase menyelesaikan callback sebelum halaman Flutter memasang listener.
-   Di Android, tautan reset membuka aplikasi terpasang melalui skema callback;
-   pada web, tautan harus dibuka di browser yang sama dengan tempat permintaan
-   reset dibuat agar verifier PKCE lokal tersedia.
+   pada akun tersebut. Tombol email memakai HTTPS Edge Function
+   `password-recovery-redirect`, yang mengalihkan ke callback aplikasi dengan
+   token sekali pakai tanpa memverifikasinya saat tautan email diperiksa oleh
+   Gmail/Outlook. Terapkan template
+   `supabase/templates/password_recovery.html` dan deploy fungsi tersebut ke
+   project Supabase. Minta reset dari aplikasi terpasang, lalu buka email pada
+   perangkat yang sama. Pilih **Buka SiPinjamFTI** pada popup browser; aplikasi
+   memverifikasi token, menampilkan form password baru dan konfirmasi, lalu
+   masuk ke dashboard sesuai role setelah disimpan. Di Windows, jalankan versi
+   terbaru aplikasi setidaknya sekali agar callback skema terdaftar. Minta
+   email reset baru setelah template disimpan.
    Respons aplikasi dibuat sama untuk email yang ada maupun yang tidak
    terdaftar agar keberadaan akun tidak dapat ditebak. Saat disimpan, Flutter
    memperbarui kata sandi melalui Supabase Auth `updateUser` untuk akun yang
@@ -252,31 +266,102 @@ key memang digunakan pada aplikasi klien dan bukan pengganti kebijakan RLS.
     Administrator selanjutnya hanya boleh dilakukan dari akun administrator
     melalui **Pengelolaan Akun**.
 
+## Menyiapkan Laravel API
+
+Di folder `backend`, siapkan file environment dan dependency Laravel. Pastikan
+PHP yang dipakai Laravel memiliki ekstensi `pdo_pgsql` aktif agar dapat
+terhubung ke PostgreSQL Supabase:
+
+```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+composer install
+php artisan key:generate
+```
+
+Isi `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, dan
+`DB_SSLMODE=require` memakai connection string PostgreSQL dari Supabase
+Dashboard → **Project Settings → Database → Connect**. Isi `SUPABASE_URL` dan
+`SUPABASE_JWKS_URL` untuk project yang sama. Jika project memakai JWT lama
+HS256, isi `SUPABASE_JWT_SECRET` di environment server Laravel. Jangan taruh
+password database atau JWT secret pada Flutter. Jalankan migrasi schema lewat
+Supabase CLI; jangan jalankan migrasi bawaan Laravel pada database Supabase.
+Laravel mengotorisasi operasi API dari token dan role profil; koneksi database
+server dapat melewati RLS, jadi kredensialnya hanya boleh berada di server.
+
+Mulai API dari folder `backend`:
+
+```powershell
+php artisan serve --host=0.0.0.0 --port=8000
+```
+
+## Deploy Laravel API ke Render
+
+Render deploy dari repository GitHub, bukan dari file yang belum tersimpan di
+Git. Simpan dan push perubahan project ke branch yang akan dipakai, lalu buat
+Blueprint di Render Dashboard dan pilih file `render.yaml` pada repository
+ini. Blueprint membuat layanan API saja; frontend Flutter dapat diuji lokal
+dengan URL API Render setelah deploy berhasil.
+
+Saat diminta mengisi environment rahasia, gunakan nilai dari Supabase
+Dashboard → **Project Settings → Database → Connect** untuk `DB_HOST`,
+`DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, dan `DB_PASSWORD`. Isi `APP_KEY`
+dengan hasil `php artisan key:generate --show` (jalankan dari folder `backend`)
+dan `FRONTEND_ORIGINS` dengan `http://localhost:8723` untuk pengujian web lokal.
+Jangan menaruh nilai-nilai tersebut di repository/chat. `SUPABASE_URL` dan
+JWKS URL project sudah dimasukkan di Blueprint. Jangan jalankan migrasi Laravel
+ke database Supabase; schema aplikasi dikelola melalui migrasi Supabase.
+
+Render memeriksa `GET /api/health`, yang memastikan API dapat tersambung ke
+PostgreSQL. Setelah status layanan **Live**, buka
+`https://<nama-layanan>.onrender.com/api/health`; hasil yang diharapkan:
+`{"status":"ok"}`. Kemudian jalankan Flutter Web pada port 8723 dengan
+`--dart-define=LARAVEL_API_URL=https://<nama-layanan>.onrender.com/api/v1`.
+Ganti `<nama-layanan>` dengan hostname yang diberikan Render. Layanan gratis
+Render dapat tidur saat tidak digunakan, sehingga permintaan pertama setelah
+lama tidak aktif mungkin perlu menunggu proses bangun.
+
 ## Menjalankan Flutter
 
-Ambil dependency terlebih dahulu:
+Flutter tidak menjalankan Laravel API secara otomatis. Untuk pengembangan
+lokal, siapkan koneksi PostgreSQL Supabase di `backend/.env`, lalu jalankan
+`php artisan serve --host=0.0.0.0 --port=8000` dari folder `backend` dan
+biarkan prosesnya berjalan di terminal terpisah sebelum menjalankan Flutter.
+Supabase Project URL adalah layanan Auth/database, bukan URL Laravel API.
+Untuk penggunaan online, deploy backend Laravel dan arahkan
+`LARAVEL_API_URL` ke URL publik Laravel tersebut. Konfigurasi
+backend dijelaskan pada bagian **Menyiapkan Laravel API** di atas. Pastikan
+`pdo_pgsql` aktif pada PHP yang digunakan untuk menjalankan Laravel. Ambil
+dependency Flutter:
 
 ```powershell
 flutter pub get
 ```
+
+Jika menjalankan konfigurasi `inventoryfti` dari VS Code, task
+**Start Laravel API** akan menjalankan server Laravel secara otomatis.
+Pastikan koneksi database di `backend/.env` sudah diisi terlebih dahulu.
+
+Saat menjalankan build debug tanpa `LARAVEL_API_URL`, aplikasi menggunakan
+Laravel lokal di `127.0.0.1:8000` untuk web/Windows dan
+`10.0.2.2:8000` untuk Android Emulator. HTTP lokal hanya diizinkan untuk build
+debug Android. Perangkat Android fisik harus memakai alamat IP komputer yang
+dapat dijangkau di jaringan yang sama, misalnya
+`--dart-define=LARAVEL_API_URL=http://192.168.1.10:8000/api/v1`. Build rilis
+harus menetapkan `LARAVEL_API_URL` ke API HTTPS produksi.
 
 Jalankan di browser:
 
 ```powershell
 flutter run -d chrome `
   --web-port=8723 `
+  --dart-define=LARAVEL_API_URL=http://localhost:8000/api/v1 `
   --dart-define=SUPABASE_URL=https://PROJECT_REFERENCE.supabase.co `
-  --dart-define=SUPABASE_PUBLISHABLE_KEY=PUBLISHABLE_KEY `
-  --dart-define=APP_WEB_URL=http://localhost:8723
+  --dart-define=SUPABASE_PUBLISHABLE_KEY=PUBLISHABLE_KEY
 ```
 
-`APP_WEB_URL` harus diisi dengan URL HTTPS aplikasi web yang sudah di-deploy
-untuk penggunaan produksi, lalu URL tersebut harus diizinkan pada Supabase
-**Authentication → URL Configuration**. Tanpa nilai ini, tautan reset
-mengarah ke origin browser saat permintaan dibuat. Saat pengembangan lokal,
-server Flutter harus tetap berjalan ketika tautan dibuka; tautan `localhost`
-tidak dapat membuka aplikasi jika server lokal sudah berhenti. Untuk alur PKCE,
-buka tautan reset dengan browser/profil yang sama dengan saat permintaan dibuat.
+Untuk produksi, isi `LARAVEL_API_URL` dengan base URL HTTPS API Laravel,
+termasuk `/api/v1`. Jangan memasukkan kredensial PostgreSQL atau JWT secret
+Supabase ke `--dart-define`.
 
 Untuk emulator atau smartphone Android, aktifkan USB debugging jika memakai
 perangkat fisik, sambungkan perangkat, lalu cari ID-nya dengan
@@ -284,6 +369,7 @@ perangkat fisik, sambungkan perangkat, lalu cari ID-nya dengan
 
 ```powershell
 flutter run -d ANDROID_DEVICE_ID `
+  --dart-define=LARAVEL_API_URL=http://10.0.2.2:8000/api/v1 `
   --dart-define=SUPABASE_URL=https://PROJECT_REFERENCE.supabase.co `
   --dart-define=SUPABASE_PUBLISHABLE_KEY=PUBLISHABLE_KEY
 ```
@@ -293,6 +379,7 @@ aplikasi desktop Windows, gunakan:
 
 ```powershell
 flutter run -d windows `
+  --dart-define=LARAVEL_API_URL=http://127.0.0.1:8000/api/v1 `
   --dart-define=SUPABASE_URL=https://PROJECT_REFERENCE.supabase.co `
   --dart-define=SUPABASE_PUBLISHABLE_KEY=PUBLISHABLE_KEY
 ```
@@ -300,6 +387,20 @@ flutter run -d windows `
 Windows desktop memerlukan Visual Studio dengan workload **Desktop development
 with C++**. Perintah `flutter devices` menampilkan target Android dan Windows
 yang tersedia.
+
+Untuk membuat satu file installer Windows, pasang Inno Setup 6 satu kali
+(misalnya dengan `winget install --id JRSoftware.InnoSetup --exact`), lalu
+jalankan dari root proyek:
+
+```powershell
+.\windows\installer\build_installer.ps1
+```
+
+Installer `build\installer\SiPinjamFTI-Setup-1.0.0.exe` memasang aplikasi dan
+Microsoft Visual C++ Runtime, membuat shortcut Start Menu, menawarkan
+shortcut Desktop, dan menyediakan uninstaller. File installer sudah memuat
+seluruh kebutuhan aplikasi; pengguna tidak perlu menyalin folder atau mencari
+runtime secara terpisah.
 
 ## Backend/database yang disiapkan
 
@@ -356,8 +457,8 @@ yang tersedia.
   pinjaman yang tersisa 30 menit atau sudah melewati batas; push notification
   Android/iOS belum diaktifkan dan memerlukan Firebase/FCM.
 - Pengaturan font populer, skala teks, mode/warna, toggle notifikasi, serta
-  visibilitas/font/ukuran/latar widget jam WIB disimpan di profil Supabase
-  pengguna. Google Fonts memerlukan akses jaringan saat font yang dipilih
+  visibilitas/font/ukuran/latar widget jam WIB disimpan di profil PostgreSQL
+  Supabase melalui Laravel API. Google Fonts memerlukan akses jaringan saat font yang dipilih
   pertama kali dimuat.
 - `supabase/functions/provision-account/index.ts`: Edge Function yang
   memvalidasi role admin sebelum memakai service-role key untuk membuat akun.
@@ -381,15 +482,16 @@ yang tersedia.
   Dashboard **Authentication → SMTP Settings** (jangan simpan kredensial ke
   repository), terapkan konfigurasi dengan `npx supabase config push`, dan
   deploy `verify-student-email`.
-- `lib/backend/supabase_backend.dart`: implementasi autentikasi, inventaris,
-  peminjaman, profil, Realtime, dan Storage pada Flutter.
+- `lib/backend/supabase_backend.dart`: kontrak backend Flutter, adapter REST
+  Laravel untuk data aplikasi, serta integrasi Supabase Auth dan Storage.
 - `supabase/config.toml`: konfigurasi lokal Supabase CLI.
 
 Konfigurasi klien yang ada sudah menunjuk ke project Supabase online, tetapi
 konfigurasi lokal saja tidak membuktikan bahwa migrasi terbaru, Storage,
-Realtime, provider OAuth, dan Edge Functions sudah diterapkan di Dashboard.
-Untuk memperbaiki error `PGRST116` pada profil, jalankan `npx supabase db push`
-setelah project ditautkan. Setelah mengubah Edge Functions, deploy kembali
+provider OAuth, dan Edge Functions sudah diterapkan di Dashboard. Pastikan
+migrasi Supabase terbaru sudah diterapkan dan Laravel API tersambung ke
+database serta memverifikasi token dari project yang sama. Setelah mengubah
+Edge Functions, deploy kembali
 `provision-account` dan `delete-student-account`. Kredensial pemilik project
 tidak tersedia dari workspace ini, jadi penerapan perubahan ke database online
 harus dilakukan dari terminal yang sudah login dan tertaut ke project yang

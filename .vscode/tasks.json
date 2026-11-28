@@ -1,0 +1,32 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Start Laravel API",
+            "type": "process",
+            "command": "php",
+            "args": [
+                "-d",
+                "extension=pdo_pgsql",
+                "artisan",
+                "serve",
+                "--host=0.0.0.0",
+                "--port=8000"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}\\backend"
+            },
+            "isBackground": true,
+            "problemMatcher": {
+                "owner": "laravel-api",
+                "pattern": {
+                    "regexp": ".*"
+                },
+                "background": {
+                    "activeOnStart": true,
+                    "endsPattern": "Server running on \\[http://0\\.0\\.0\\.0:8000\\]"
+                }
+            }
+        }
+    ]
+}

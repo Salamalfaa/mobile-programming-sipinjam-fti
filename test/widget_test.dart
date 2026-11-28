@@ -1896,11 +1896,44 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(Switch), findsNWidgets(3));
-    final deadlineSwitch = find.byType(Switch).at(1);
-    await tester.ensureVisible(deadlineSwitch);
+    final deadlineTile = find.byKey(
+      const ValueKey('appearance-deadline-notifications'),
+    );
+    final deadlineSwitch = find.descendant(
+      of: deadlineTile,
+      matching: find.byType(Switch),
+    );
+    await tester.ensureVisible(deadlineTile);
     await tester.tap(deadlineSwitch);
+    await tester.pump();
+    expect(tester.widget<Switch>(deadlineSwitch).value, isFalse);
     await tester.pumpAndSettle();
     expect(backend.savedDisplayPreferences?['notificationsEnabled'], isFalse);
+
+    final clockTile = find.byKey(const ValueKey('appearance-clock-visible'));
+    var clockSwitch = find.descendant(
+      of: clockTile,
+      matching: find.byType(Switch),
+    );
+    await tester.ensureVisible(clockTile);
+    await tester.tap(clockSwitch);
+    await tester.pump();
+    expect(tester.widget<Switch>(clockSwitch).value, isFalse);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('appearance-clock-background')),
+      findsNothing,
+    );
+    expect(backend.savedDisplayPreferences?['clockVisible'], isFalse);
+
+    await tester.tap(clockSwitch);
+    await tester.pumpAndSettle();
+    clockSwitch = find.descendant(of: clockTile, matching: find.byType(Switch));
+    expect(tester.widget<Switch>(clockSwitch).value, isTrue);
+    expect(
+      find.byKey(const ValueKey('appearance-clock-background')),
+      findsOneWidget,
+    );
 
     final scaleSlider = find.byType(Slider).first;
     await tester.ensureVisible(scaleSlider);
@@ -2068,6 +2101,9 @@ class _FakeBackend implements AccountBackend {
     pendingPasswordRecovery = false;
     return true;
   }
+
+  @override
+  Future<bool> handlePasswordRecoveryLink(Uri uri) async => false;
 
   @override
   Stream<void> watchAuthState() => _authState.stream;
