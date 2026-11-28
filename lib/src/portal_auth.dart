@@ -179,7 +179,7 @@ class _PortalPageState extends State<PortalPage> {
         if (!mounted) return;
         setState(() {
           _signedIn = account;
-          _role = 'mhs';
+          _role = account.role;
           _registering = false;
         });
         _showSnackBar(context, 'Pendaftaran berhasil! Selamat datang $name');

@@ -8,13 +8,12 @@
             "args": [
                 "-d",
                 "extension=pdo_pgsql",
-                "artisan",
-                "serve",
-                "--host=0.0.0.0",
-                "--port=8000"
+                "-S",
+                "0.0.0.0:8000",
+                "..\\vendor\\laravel\\framework\\src\\Illuminate\\Foundation\\resources\\server.php"
             ],
             "options": {
-                "cwd": "${workspaceFolder}\\backend"
+                "cwd": "${workspaceFolder}\\backend\\public"
             },
             "isBackground": true,
             "problemMatcher": {
@@ -24,7 +23,8 @@
                 },
                 "background": {
                     "activeOnStart": true,
-                    "endsPattern": "Server running on \\[http://0\\.0\\.0\\.0:8000\\]"
+                    "beginsPattern": ".*PHP .*Development Server",
+                    "endsPattern": "Development Server \\(http://0\\.0\\.0\\.0:8000\\) started"
                 }
             }
         }

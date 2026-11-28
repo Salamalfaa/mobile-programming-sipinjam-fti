@@ -23,4 +23,19 @@ class ExampleTest extends TestCase
             ->assertOk()
             ->assertJson(['status' => 'ok']);
     }
+
+    public function test_production_health_check_requires_postgresql(): void
+    {
+        config([
+            'app.env' => 'production',
+            'database.default' => 'sqlite',
+        ]);
+
+        $this->getJson('/api/health')
+            ->assertServiceUnavailable()
+            ->assertJson([
+                'status' => 'error',
+                'message' => 'PostgreSQL database connection is required.',
+            ]);
+    }
 }

@@ -23,6 +23,10 @@ services:
         sync: false
       - key: DB_SSLMODE
         value: require
+      - key: CACHE_STORE
+        value: file
+      - key: SESSION_DRIVER
+        value: file
       - key: SUPABASE_URL
         value: https://dgjvxojxtrmgdziitvae.supabase.co
       - key: SUPABASE_JWKS_URL

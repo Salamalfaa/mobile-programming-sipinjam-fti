@@ -9,6 +9,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', static function (): JsonResponse {
+    if (config('app.env') === 'production'
+        && DB::connection()->getDriverName() !== 'pgsql') {
+        return response()->json([
+            'status' => 'error',
+            'message' => 'PostgreSQL database connection is required.',
+        ], 503);
+    }
+
     DB::select('select 1');
 
     return response()->json(['status' => 'ok']);

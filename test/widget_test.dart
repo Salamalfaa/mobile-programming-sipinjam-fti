@@ -67,6 +67,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Startup splash fits a short viewport', (tester) async {
+    tester.view.physicalSize = const Size(390, 370);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      SiPinjamApp(portalPage: PortalPage(backend: _FakeBackend())),
+    );
+
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Landing page logs in to local administrator account', (
     tester,
   ) async {
@@ -108,6 +122,37 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('dashboard-nav-Kelola Barang')));
     await tester.pumpAndSettle();
     expect(find.text('Kelola Inventaris FTI'), findsOneWidget);
+  });
+
+  testWidgets('Successful student registration opens the student dashboard', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final backend = _FakeBackend();
+
+    await tester.pumpWidget(
+      SiPinjamApp(portalPage: PortalPage(backend: backend)),
+    );
+    await tester.pumpAndSettle();
+    await _openPortal(tester);
+
+    await tester.tap(find.text('Daftar Mahasiswa'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'Mahasiswa Baru');
+    await tester.enterText(
+      find.byType(TextField).at(1),
+      'mahasiswa.baru@unhasy.ac.id',
+    );
+    await tester.enterText(find.byType(TextField).at(2), 'password123');
+    await tester.tap(find.byKey(const ValueKey('auth-submit')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('PORTAL MAHASISWA'), findsOneWidget);
+    expect(find.text('PORTAL ADMINISTRATOR'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Logout requires confirmation before signing out', (
@@ -2141,8 +2186,16 @@ class _FakeBackend implements AccountBackend {
     String email,
     String password,
     String name,
-  ) async =>
-      LocalAccount(uid: 'student-new', name: name, email: email, role: 'mhs');
+  ) async {
+    final account = LocalAccount(
+      uid: 'student-new',
+      name: name,
+      email: email,
+      role: 'mhs',
+    );
+    _sessionAccount = account;
+    return account;
+  }
 
   @override
   Future<LocalAccount?> signInWithGithub() async {

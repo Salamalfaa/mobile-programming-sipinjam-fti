@@ -11,6 +11,21 @@ sebagai Bearer token ke Laravel. Laravel memvalidasi tanda tangan token dan
 role sebelum mengakses PostgreSQL. Kredensial database dan JWT secret hanya
 berada di environment server Laravel.
 
+Password diverifikasi oleh Supabase Auth, bukan Laravel. Laravel tidak menerima
+atau menyimpan password login; Laravel memverifikasi access token Supabase dan
+menerapkan role, status akun, validasi, serta aturan bisnis pada REST API.
+Flutter tidak membaca tabel PostgreSQL secara langsung pada alur aplikasi
+utama. Akses Supabase langsung dibatasi untuk Auth, Storage, dan Edge Functions
+yang menangani alur akun tertentu.
+
+Setelah login atau pendaftaran menghasilkan sesi Supabase, Flutter meminta
+profil akun dari endpoint Laravel `GET /api/v1/me`. Laravel mengambil role dari
+tabel `profiles` di PostgreSQL Supabase; role `admin` membuka dashboard
+Administrator dan role `mhs` membuka dashboard Mahasiswa. Pendaftaran mandiri
+membuat akun Mahasiswa. Jika konfirmasi email Supabase diaktifkan dan
+pendaftaran belum menghasilkan sesi, pengguna harus mengonfirmasi email lalu
+login sebelum dashboard dapat dibuka.
+
 Konfigurasi Laravel dan koneksi PostgreSQL Supabase dijelaskan di bagian
 setup lokal di bawah. Jalankan migrasi schema Supabase yang sudah ada sebelum
 menjalankan API. Publishable key tetap berada di Flutter untuk Auth dan
@@ -279,8 +294,9 @@ php artisan key:generate
 ```
 
 Isi `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, dan
-`DB_SSLMODE=require` memakai connection string PostgreSQL dari Supabase
-Dashboard → **Project Settings → Database → Connect**. Isi `SUPABASE_URL` dan
+`DB_SSLMODE=require` memakai nilai **Session Pooler** dari Supabase Dashboard
+→ **Project Settings → Database → Connect**. Gunakan Session Pooler untuk
+host yang tidak mendukung koneksi IPv6 langsung. Isi `SUPABASE_URL` dan
 `SUPABASE_JWKS_URL` untuk project yang sama. Jika project memakai JWT lama
 HS256, isi `SUPABASE_JWT_SECRET` di environment server Laravel. Jangan taruh
 password database atau JWT secret pada Flutter. Jalankan migrasi schema lewat

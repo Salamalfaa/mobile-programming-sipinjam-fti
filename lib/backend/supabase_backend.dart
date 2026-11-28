@@ -1198,9 +1198,7 @@ class LaravelAccountBackend implements AccountBackend {
         identity ??
         SupabaseAccountBackend(
           accountLoader: (user) async {
-            final row = Map<String, dynamic>.from(
-              await api.get('profiles/${user.id}') as Map,
-            );
+            final row = Map<String, dynamic>.from(await api.get('me') as Map);
             return LocalAccount.fromProfile(user.id, row, user.email ?? '');
           },
         );

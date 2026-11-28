@@ -174,173 +174,199 @@ class _StartupSplash extends StatelessWidget {
               ),
             ),
             SafeArea(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 440),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: compact ? 28 : 40,
-                      vertical: 28,
+              child: LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
                     ),
-                    child: Column(
-                      children: [
-                        const Spacer(),
-                        AnimatedBuilder(
-                          animation: progress,
-                          builder: (context, child) => Opacity(
-                            opacity: progress.value,
-                            child: Transform.translate(
-                              offset: Offset(0, 12 * (1 - progress.value)),
-                              child: Transform.scale(
-                                scale: .88 + .12 * progress.value,
-                                child: child,
-                              ),
+                    child: IntrinsicHeight(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 440),
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: compact ? 28 : 40,
+                              vertical: 28,
                             ),
-                          ),
-                          child: Container(
-                            width: compact ? 116 : 132,
-                            height: compact ? 116 : 132,
-                            padding: const EdgeInsets.all(13),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(34),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: .75),
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: _blueAccent.withValues(alpha: .23),
-                                  blurRadius: 48,
-                                  spreadRadius: 4,
-                                ),
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: .22),
-                                  blurRadius: 26,
-                                  offset: const Offset(0, 14),
-                                ),
-                              ],
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(24),
-                              child: Image.asset(
-                                "online-website/Universitas Hasyim Asy'ari.png",
-                                fit: BoxFit.contain,
-                                errorBuilder: (_, _, _) => const Icon(
-                                  Icons.account_balance_rounded,
-                                  color: _bluePrimary,
-                                  size: 56,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 30),
-                        FadeTransition(
-                          opacity: progress,
-                          child: SlideTransition(
-                            position: Tween<Offset>(
-                              begin: const Offset(0, .12),
-                              end: Offset.zero,
-                            ).animate(progress),
                             child: Column(
                               children: [
-                                Text(
-                                  'SiPinjamFTI',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: compact ? 30 : 34,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: -.8,
+                                const Spacer(),
+                                AnimatedBuilder(
+                                  animation: progress,
+                                  builder: (context, child) => Opacity(
+                                    opacity: progress.value,
+                                    child: Transform.translate(
+                                      offset: Offset(
+                                        0,
+                                        12 * (1 - progress.value),
+                                      ),
+                                      child: Transform.scale(
+                                        scale: .88 + .12 * progress.value,
+                                        child: child,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Container(
+                                    width: compact ? 116 : 132,
+                                    height: compact ? 116 : 132,
+                                    padding: const EdgeInsets.all(13),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(34),
+                                      border: Border.all(
+                                        color: Colors.white.withValues(
+                                          alpha: .75,
+                                        ),
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: _blueAccent.withValues(
+                                            alpha: .23,
+                                          ),
+                                          blurRadius: 48,
+                                          spreadRadius: 4,
+                                        ),
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                            alpha: .22,
+                                          ),
+                                          blurRadius: 26,
+                                          offset: const Offset(0, 14),
+                                        ),
+                                      ],
+                                    ),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(24),
+                                      child: Image.asset(
+                                        "online-website/Universitas Hasyim Asy'ari.png",
+                                        fit: BoxFit.contain,
+                                        errorBuilder: (_, _, _) => const Icon(
+                                          Icons.account_balance_rounded,
+                                          color: _bluePrimary,
+                                          size: 56,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  'PORTAL PEMINJAMAN FASILITAS KAMPUS',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: .68),
-                                    fontSize: compact ? 9 : 10,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 1.4,
+                                const SizedBox(height: 30),
+                                FadeTransition(
+                                  opacity: progress,
+                                  child: SlideTransition(
+                                    position: Tween<Offset>(
+                                      begin: const Offset(0, .12),
+                                      end: Offset.zero,
+                                    ).animate(progress),
+                                    child: Column(
+                                      children: [
+                                        Text(
+                                          'SiPinjamFTI',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: compact ? 30 : 34,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: -.8,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          'PORTAL PEMINJAMAN FASILITAS KAMPUS',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(
+                                              alpha: .68,
+                                            ),
+                                            fontSize: compact ? 9 : 10,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: 1.4,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 42),
+                                SizedBox(
+                                  width: compact ? 190 : 220,
+                                  child: AnimatedBuilder(
+                                    animation: progress,
+                                    builder: (context, _) => ClipRRect(
+                                      borderRadius: BorderRadius.circular(20),
+                                      child: LinearProgressIndicator(
+                                        value: progress.value,
+                                        minHeight: 4,
+                                        backgroundColor: Colors.white
+                                            .withValues(alpha: .13),
+                                        valueColor:
+                                            const AlwaysStoppedAnimation(
+                                              _blueAccent,
+                                            ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                FadeTransition(
+                                  opacity: progress,
+                                  child: Text(
+                                    'Menyiapkan ruang peminjaman Anda...',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(alpha: .6),
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                                const Spacer(),
+                                FadeTransition(
+                                  opacity: progress,
+                                  child: Column(
+                                    children: [
+                                      Text(
+                                        'VERSI $_appVersion',
+                                        style: TextStyle(
+                                          color: Colors.white.withValues(
+                                            alpha: .52,
+                                          ),
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: 1.2,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 7),
+                                      Text.rich(
+                                        TextSpan(
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(
+                                              alpha: .56,
+                                            ),
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                          children: const [
+                                            TextSpan(text: 'powered by '),
+                                            TextSpan(
+                                              text: 'mjamilsalama',
+                                              style: TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w800,
+                                                letterSpacing: .4,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],
                             ),
                           ),
                         ),
-                        const SizedBox(height: 42),
-                        SizedBox(
-                          width: compact ? 190 : 220,
-                          child: AnimatedBuilder(
-                            animation: progress,
-                            builder: (context, _) => ClipRRect(
-                              borderRadius: BorderRadius.circular(20),
-                              child: LinearProgressIndicator(
-                                value: progress.value,
-                                minHeight: 4,
-                                backgroundColor: Colors.white.withValues(
-                                  alpha: .13,
-                                ),
-                                valueColor: const AlwaysStoppedAnimation(
-                                  _blueAccent,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        FadeTransition(
-                          opacity: progress,
-                          child: Text(
-                            'Menyiapkan ruang peminjaman Anda...',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: .6),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                        const Spacer(),
-                        FadeTransition(
-                          opacity: progress,
-                          child: Column(
-                            children: [
-                              Text(
-                                'VERSI $_appVersion',
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: .52),
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1.2,
-                                ),
-                              ),
-                              const SizedBox(height: 7),
-                              Text.rich(
-                                TextSpan(
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: .56),
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                  children: const [
-                                    TextSpan(text: 'powered by '),
-                                    TextSpan(
-                                      text: 'mjamilsalama',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: .4,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
