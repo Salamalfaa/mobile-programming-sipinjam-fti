@@ -19,15 +19,7 @@ services:
         value: info
       - key: DB_CONNECTION
         value: pgsql
-      - key: DB_HOST
-        sync: false
-      - key: DB_PORT
-        sync: false
-      - key: DB_DATABASE
-        sync: false
-      - key: DB_USERNAME
-        sync: false
-      - key: DB_PASSWORD
+      - key: DB_URL
         sync: false
       - key: DB_SSLMODE
         value: require
@@ -36,4 +28,4 @@ services:
       - key: SUPABASE_JWKS_URL
         value: https://dgjvxojxtrmgdziitvae.supabase.co/auth/v1/.well-known/jwks.json
       - key: FRONTEND_ORIGINS
-        sync: false
+        value: http://localhost:8723

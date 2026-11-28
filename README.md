@@ -302,14 +302,15 @@ Blueprint di Render Dashboard dan pilih file `render.yaml` pada repository
 ini. Blueprint membuat layanan API saja; frontend Flutter dapat diuji lokal
 dengan URL API Render setelah deploy berhasil.
 
-Saat diminta mengisi environment rahasia, gunakan nilai dari Supabase
-Dashboard → **Project Settings → Database → Connect** untuk `DB_HOST`,
-`DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, dan `DB_PASSWORD`. Isi `APP_KEY`
-dengan hasil `php artisan key:generate --show` (jalankan dari folder `backend`)
-dan `FRONTEND_ORIGINS` dengan `http://localhost:8723` untuk pengujian web lokal.
-Jangan menaruh nilai-nilai tersebut di repository/chat. `SUPABASE_URL` dan
-JWKS URL project sudah dimasukkan di Blueprint. Jangan jalankan migrasi Laravel
-ke database Supabase; schema aplikasi dikelola melalui migrasi Supabase.
+Saat diminta mengisi environment rahasia, isi `DB_URL` dengan connection URI
+PostgreSQL dari Supabase Dashboard → **Project Settings → Database → Connect**
+(pilih URI yang dapat diakses dari layanan Render dan gunakan SSL). Isi
+`APP_KEY` dengan hasil `php artisan key:generate --show` (jalankan dari folder
+`backend`). Blueprint menetapkan `FRONTEND_ORIGINS` ke
+`http://localhost:8723` untuk pengujian web lokal. Jangan menaruh URI database
+atau APP_KEY di repository/chat. `SUPABASE_URL` dan JWKS URL project sudah
+dimasukkan di Blueprint. Jangan jalankan migrasi Laravel ke database Supabase;
+schema aplikasi dikelola melalui migrasi Supabase.
 
 Render memeriksa `GET /api/health`, yang memastikan API dapat tersambung ke
 PostgreSQL. Setelah status layanan **Live**, buka
