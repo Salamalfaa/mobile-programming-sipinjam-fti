@@ -39,6 +39,12 @@ return [
         'url' => env('SUPABASE_URL'),
         'jwks_url' => env('SUPABASE_JWKS_URL'),
         'jwt_secret' => env('SUPABASE_JWT_SECRET'),
+        'jwt_leeway' => (int) env('SUPABASE_JWT_LEEWAY', 60),
+        'publishable_key' => env('SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_OnB4GI20L4Qkhy4IYXPpbQ_Yrme7_FE'),
+    ],
+
+    'api_activity_audit' => [
+        'enabled' => (bool) env('API_ACTIVITY_AUDIT_ENABLED', false),
     ],
 
 ];

@@ -1,0 +1,1300 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "SiPinjamFTI REST API",
+    "version": "1.0.0",
+    "description": "REST API Laravel untuk aplikasi SiPinjamFTI. Endpoint selain health memerlukan access token Supabase melalui tombol Authorize. Gunakan token sesi pengguna, bukan publishable key atau service-role key."
+  },
+  "servers": [
+    {
+      "url": "/api",
+      "description": "Laravel API pada host yang sama"
+    }
+  ],
+  "security": [
+    {
+      "supabaseBearer": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Health",
+      "description": "Status API dan koneksi database"
+    },
+    {
+      "name": "Profil",
+      "description": "Profil pengguna, preferensi, dan status akun"
+    },
+    {
+      "name": "Opsi Akademik",
+      "description": "Pilihan program studi, angkatan, dan kelas"
+    },
+    {
+      "name": "Inventaris",
+      "description": "Data dan QR barang inventaris"
+    },
+    {
+      "name": "Peminjaman",
+      "description": "Pengajuan, persetujuan, pengembalian, dan riwayat peminjaman"
+    },
+    {
+      "name": "Audit Aktivitas",
+      "description": "Riwayat perubahan bisnis yang melewati Laravel (khusus admin)"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["Health"],
+        "operationId": "healthCheck",
+        "summary": "Periksa API dan koneksi database",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "API dan database dapat diakses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "example": "ok"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/me": {
+      "get": {
+        "tags": ["Profil"],
+        "operationId": "getCurrentProfile",
+        "summary": "Ambil profil pengguna yang sedang login",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/v1/audit-logs": {
+      "get": {
+        "tags": ["Audit Aktivitas"],
+        "operationId": "listAuditLogs",
+        "summary": "Lihat riwayat aktivitas API (admin)",
+        "description": "Mencatat mutasi POST/PUT/PATCH/DELETE melalui Laravel. Tidak mencatat body, token, password, polling presence, atau aktivitas Auth/Storage/Edge Function yang langsung menuju Supabase.",
+        "parameters": [
+          {
+            "name": "actor_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "route",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 191
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["success", "failure"]
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Halaman log aktivitas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditLogPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/profiles": {
+      "get": {
+        "tags": ["Profil"],
+        "operationId": "listProfiles",
+        "summary": "Daftar semua profil (admin)",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/v1/profiles/{uid}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Uid"
+        }
+      ],
+      "get": {
+        "tags": ["Profil"],
+        "operationId": "getProfile",
+        "summary": "Ambil profil sendiri atau profil mahasiswa (admin)",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "tags": ["Profil"],
+        "operationId": "updateProfile",
+        "summary": "Perbarui profil sendiri",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/ProfileUpdate"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/v1/profiles/{uid}/preferences": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Uid"
+        }
+      ],
+      "put": {
+        "tags": ["Profil"],
+        "operationId": "saveProfilePreferences",
+        "summary": "Simpan preferensi tampilan sendiri",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/Preferences"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/v1/profiles/{uid}/active": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Uid"
+        }
+      ],
+      "get": {
+        "tags": ["Profil"],
+        "operationId": "getAccountActiveStatus",
+        "summary": "Periksa status akun sendiri atau akun mahasiswa (admin)",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/accounts/{uid}/active": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Uid"
+        }
+      ],
+      "put": {
+        "tags": ["Profil"],
+        "operationId": "setAccountActiveStatus",
+        "summary": "Aktifkan atau nonaktifkan akun mahasiswa (admin)",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/AccountActive"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/v1/presence": {
+      "post": {
+        "tags": ["Profil"],
+        "operationId": "recordPresence",
+        "summary": "Catat waktu aktivitas pengguna saat ini",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/activation-notice/consume": {
+      "post": {
+        "tags": ["Profil"],
+        "operationId": "consumeActivationNotice",
+        "summary": "Ambil dan hapus notifikasi aktivasi akun",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/profile-options": {
+      "get": {
+        "tags": ["Opsi Akademik"],
+        "operationId": "listProfileOptions",
+        "summary": "Daftar opsi akademik aktif (admin juga melihat yang nonaktif)",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": ["Opsi Akademik"],
+        "operationId": "saveProfileOption",
+        "summary": "Tambah atau aktifkan kembali opsi akademik (admin)",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/ProfileOption"
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Created"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/v1/profile-options/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "delete": {
+        "tags": ["Opsi Akademik"],
+        "operationId": "deactivateProfileOption",
+        "summary": "Nonaktifkan opsi akademik (admin)",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/profiles/{uid}/academics": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Uid"
+        }
+      ],
+      "put": {
+        "tags": ["Profil"],
+        "operationId": "updateStudentAcademics",
+        "summary": "Ubah data akademik mahasiswa (admin)",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/StudentAcademics"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/v1/me/school-email-verification": {
+      "post": {
+        "tags": ["Profil"],
+        "operationId": "requestSchoolEmailVerification",
+        "summary": "Ajukan verifikasi email mahasiswa",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/SchoolEmail"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Profil"],
+        "operationId": "cancelSchoolEmailVerification",
+        "summary": "Batalkan verifikasi email mahasiswa",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/inventory": {
+      "get": {
+        "tags": ["Inventaris"],
+        "operationId": "listInventory",
+        "summary": "Daftar inventaris aktif",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": ["Inventaris"],
+        "operationId": "createInventory",
+        "summary": "Tambah barang inventaris (admin)",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/Inventory"
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Created"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/v1/inventory/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "put": {
+        "tags": ["Inventaris"],
+        "operationId": "updateInventory",
+        "summary": "Ubah barang inventaris (admin)",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/Inventory"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Inventaris"],
+        "operationId": "deactivateInventory",
+        "summary": "Nonaktifkan barang inventaris (admin)",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/v1/inventory/{id}/qr": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "get": {
+        "tags": ["Inventaris"],
+        "operationId": "getInventoryQr",
+        "summary": "Ambil token QR barang (admin)",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/loans": {
+      "get": {
+        "tags": ["Peminjaman"],
+        "operationId": "listLoans",
+        "summary": "Daftar peminjaman sesuai hak akses pengguna",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": ["Peminjaman"],
+        "operationId": "requestLoan",
+        "summary": "Ajukan peminjaman dengan QR barang (mahasiswa)",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/LoanRequest"
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Created"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/v1/loans/confirm-qr": {
+      "post": {
+        "tags": ["Peminjaman"],
+        "operationId": "confirmLoanQr",
+        "summary": "Konfirmasi serah terima barang dengan QR (mahasiswa)",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/QrToken"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/v1/loans/{id}/returned": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "patch": {
+        "tags": ["Peminjaman"],
+        "operationId": "markLoanReturned",
+        "summary": "Catat barang telah dikembalikan (admin)",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/v1/loans/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "delete": {
+        "tags": ["Peminjaman"],
+        "operationId": "deleteLoanHistory",
+        "summary": "Hapus riwayat yang sudah selesai atau ditolak (admin)",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/v1/loans/{id}/note": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "patch": {
+        "tags": ["Peminjaman"],
+        "operationId": "updateLoanNote",
+        "summary": "Ubah catatan peminjaman (admin)",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/LoanNote"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/v1/loans/{id}/approve": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "post": {
+        "tags": ["Peminjaman"],
+        "operationId": "approveLoan",
+        "summary": "Setujui pengajuan dan buat QR serah terima (admin)",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/v1/loans/{id}/qr": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "get": {
+        "tags": ["Peminjaman"],
+        "operationId": "getLoanQr",
+        "summary": "Ambil QR serah terima yang belum kedaluwarsa (admin)",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/loans/{id}/reject": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "post": {
+        "tags": ["Peminjaman"],
+        "operationId": "rejectLoan",
+        "summary": "Tolak pengajuan peminjaman (admin)",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "supabaseBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Access token sesi Supabase Auth. Jangan gunakan API key atau service-role key."
+      }
+    },
+    "parameters": {
+      "Uid": {
+        "name": "uid",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "Id": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "requestBodies": {
+      "ProfileUpdate": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ProfileUpdate"
+            }
+          }
+        }
+      },
+      "Preferences": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Preferences"
+            }
+          }
+        }
+      },
+      "AccountActive": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/AccountActive"
+            }
+          }
+        }
+      },
+      "ProfileOption": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ProfileOptionInput"
+            }
+          }
+        }
+      },
+      "StudentAcademics": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/StudentAcademics"
+            }
+          }
+        }
+      },
+      "SchoolEmail": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SchoolEmail"
+            }
+          }
+        }
+      },
+      "Inventory": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/InventoryInput"
+            }
+          }
+        }
+      },
+      "LoanRequest": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/LoanRequest"
+            }
+          }
+        }
+      },
+      "QrToken": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/QrToken"
+            }
+          }
+        }
+      },
+      "LoanNote": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/LoanNote"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "AuditLogPage": {
+        "type": "object",
+        "required": ["data", "meta"],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditLog"
+            }
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "current_page": {
+                "type": "integer"
+              },
+              "last_page": {
+                "type": "integer"
+              },
+              "per_page": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "AuditLog": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor_role": {
+            "type": "string",
+            "enum": ["admin", "mhs"]
+          },
+          "method": {
+            "type": "string",
+            "enum": ["POST", "PUT", "PATCH", "DELETE"]
+          },
+          "route": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "outcome": {
+            "type": "string",
+            "enum": ["success", "failure"]
+          },
+          "status_code": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Envelope": {
+        "type": "object",
+        "required": ["data"],
+        "properties": {
+          "data": {
+            "description": "Isi respons; bentuknya bergantung pada endpoint"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "ProfileUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "nim": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "prodi": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "angkatan": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "kelas": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "alamat": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "photo_path": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "ktm_path": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        },
+        "example": {
+          "name": "Nama Mahasiswa",
+          "nim": "20260001",
+          "prodi": "Informatika"
+        }
+      },
+      "Preferences": {
+        "type": "object",
+        "required": ["preferences"],
+        "properties": {
+          "preferences": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "AccountActive": {
+        "type": "object",
+        "required": ["active"],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ProfileOptionInput": {
+        "type": "object",
+        "required": ["kind", "value"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["prodi", "angkatan", "kelas"]
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        }
+      },
+      "StudentAcademics": {
+        "type": "object",
+        "required": ["prodi", "angkatan", "kelas"],
+        "properties": {
+          "prodi": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "angkatan": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "kelas": {
+            "type": "string",
+            "maxLength": 40
+          }
+        }
+      },
+      "SchoolEmail": {
+        "type": "object",
+        "required": ["email"],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "pattern": "^[^@\\s]+@mhs\\.unhasy\\.ac\\.id$"
+          }
+        }
+      },
+      "InventoryInput": {
+        "type": "object",
+        "required": ["name", "code", "total", "duration_minutes"],
+        "properties": {
+          "emoji": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 180
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 1440
+          },
+          "return_note": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "image_url": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        }
+      },
+      "LoanRequest": {
+        "type": "object",
+        "required": ["item_id", "qr_token"],
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "qr_token": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "QrToken": {
+        "type": "object",
+        "required": ["token"],
+        "properties": {
+          "token": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "LoanNote": {
+        "type": "object",
+        "required": ["note"],
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      }
+    },
+    "responses": {
+      "Success": {
+        "description": "Berhasil",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Envelope"
+            }
+          }
+        }
+      },
+      "Created": {
+        "description": "Data berhasil dibuat",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Envelope"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Bearer token Supabase tidak ada, tidak valid, atau kedaluwarsa",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Akun atau role tidak memiliki izin",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Data tidak ditemukan",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ValidationError": {
+        "description": "Input tidak valid atau aturan bisnis tidak terpenuhi",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ServiceUnavailable": {
+        "description": "API tidak dapat memastikan koneksi PostgreSQL produksi",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}

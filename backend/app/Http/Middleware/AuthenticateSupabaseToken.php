@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
@@ -24,9 +25,19 @@ class AuthenticateSupabaseToken
         }
 
         try {
-            $claims = (array) JWT::decode($token, $this->verificationKeys());
-        } catch (Throwable) {
-            return response()->json(['message' => 'Sesi tidak valid atau sudah kedaluwarsa. Silakan masuk kembali.'], 401);
+            JWT::$leeway = (int) config('services.supabase.jwt_leeway', 60);
+            $claims = (array) JWT::decode($token, $this->verificationKeys($token));
+        } catch (Throwable $exception) {
+            Log::warning('Supabase access-token verification failed.', [
+                'exception' => $exception::class,
+            ]);
+
+            $response = ['message' => 'Sesi tidak valid atau sudah kedaluwarsa. Silakan masuk kembali.'];
+            if (app()->isLocal()) {
+                $response['reason'] = $exception::class;
+            }
+
+            return response()->json($response, 401);
         }
 
         $expectedIssuer = rtrim((string) config('services.supabase.url'), '/').'/auth/v1';
@@ -49,11 +60,16 @@ class AuthenticateSupabaseToken
         return $next($request);
     }
 
-    private function verificationKeys(): mixed
+    private function verificationKeys(string $token): mixed
     {
+        $algorithm = $this->tokenAlgorithm($token);
         $secret = (string) config('services.supabase.jwt_secret');
-        if ($secret !== '') {
-            return new Key($secret, 'HS256');
+        if ($algorithm === 'HS256') {
+            if ($secret === '') {
+                throw new \UnexpectedValueException('SUPABASE_JWT_SECRET is required for HS256 tokens.');
+            }
+
+            return new Key($secret, $algorithm);
         }
 
         $jwksUrl = (string) config('services.supabase.jwks_url');
@@ -61,7 +77,8 @@ class AuthenticateSupabaseToken
             $jwksUrl = rtrim((string) config('services.supabase.url'), '/').'/auth/v1/.well-known/jwks.json';
         }
 
-        $keySet = Cache::store('file')->remember('supabase.jwt.jwks', 3600, function () use ($jwksUrl): array {
+        $cacheKey = 'supabase.jwt.jwks.'.hash('sha256', $jwksUrl);
+        $keySet = Cache::store('file')->remember($cacheKey, 3600, function () use ($jwksUrl): array {
             $response = Http::acceptJson()->connectTimeout(3)->timeout(8)->get($jwksUrl)->throw()->json();
             if (! is_array($response) || ! is_array($response['keys'] ?? null)) {
                 throw new \UnexpectedValueException('Supabase JWKS response is invalid.');
@@ -71,5 +88,24 @@ class AuthenticateSupabaseToken
         });
 
         return JWK::parseKeySet($keySet);
+    }
+
+    private function tokenAlgorithm(string $token): ?string
+    {
+        $segments = explode('.', $token);
+        if (count($segments) !== 3) {
+            return null;
+        }
+
+        $header = json_decode(
+            JWT::urlsafeB64Decode($segments[0]),
+            false,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+
+        return is_object($header) && is_string($header->alg ?? null)
+            ? $header->alg
+            : null;
     }
 }

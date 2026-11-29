@@ -31,6 +31,29 @@ setup lokal di bawah. Jalankan migrasi schema Supabase yang sudah ada sebelum
 menjalankan API. Publishable key tetap berada di Flutter untuk Auth dan
 Storage, dan tidak menggantikan kebijakan RLS.
 
+## Audit aktivitas Laravel
+
+Administrator dapat melihat `GET /api/v1/audit-logs` melalui Swagger UI di
+`/api/docs`. Endpoint memerlukan token sesi Supabase dengan role `admin` dan
+mendukung filter `actor_id`, `route`, `outcome`, serta pagination `page` dan
+`per_page`.
+
+Audit hanya mencatat operasi perubahan (`POST`, `PUT`, `PATCH`, `DELETE`) yang
+melewati Laravel setelah autentikasi Supabase: identitas/role aktor, metode dan
+template route, UUID resource jika ada, hasil, status HTTP, dan waktu. Body
+request, password, token, serta IP tidak disimpan. Polling `presence` dan
+pengambilan notifikasi aktivasi dikecualikan. Login/Auth, Storage, Edge
+Functions, dan aktivitas Flutter yang langsung menuju Supabase tidak tercatat
+oleh Laravel; ini bukan audit seluruh aktivitas aplikasi.
+
+Audit dinonaktifkan secara default agar mutasi API tetap berjalan sebelum
+database disiapkan. Migrasi tambahannya adalah
+`supabase/migrations/20261129000000_api_activity_audit.sql`; setelah migrasi
+diterapkan ke Supabase, aktifkan `API_ACTIVITY_AUDIT_ENABLED=true` pada
+environment Laravel dan restart/reload konfigurasi Laravel. Jangan aktifkan
+flag sebelum tabel `public.audit_logs` tersedia. Migrasi tidak diterapkan ke
+project Supabase online secara otomatis.
+
 ## Membuat project Supabase
 
 1. Buat project Supabase dengan nama `inventoryfti` di
@@ -39,9 +62,9 @@ Storage, dan tidak menggantikan kebijakan RLS.
 2. Dari **Project Settings → API**, salin Project URL dan publishable key
    (atau legacy anon key). Jangan pernah memakai `service_role` key di aplikasi.
 3. Tautkan repository GitHub melalui **Project Settings → Integrations →
-   GitHub** setelah project dibuat. Workspace ini belum merupakan repository
-   Git lokal; buat/clone repository GitHub terlebih dahulu jika GitHub
-   integration diperlukan.
+   GitHub** setelah project dibuat. Pastikan repository lokal ini sudah di-push
+   ke repository GitHub yang benar; jika belum, buat repository GitHub lalu
+   push branch project ini.
 4. Buka terminal PowerShell dari folder project ini. `npx` akan mengunduh
    Supabase CLI jika belum tersedia, lalu autentikasi dan hubungkan project:
 
@@ -307,8 +330,20 @@ server dapat melewati RLS, jadi kredensialnya hanya boleh berada di server.
 Mulai API dari folder `backend`:
 
 ```powershell
-php artisan serve --host=0.0.0.0 --port=8000
+php -d extension=pdo_pgsql artisan serve --host=0.0.0.0 --port=8000
 ```
+
+## Dokumentasi Swagger khusus Administrator
+
+Buka `http://localhost:8000/api/docs`, lalu login pada halaman tersebut memakai
+akun Administrator Supabase. Halaman meminta sesi Supabase dan memverifikasi
+profil melalui Laravel sebelum memuat Swagger UI. Laravel juga melindungi
+`/api/openapi.json`, sehingga mahasiswa atau pengguna tanpa token Administrator
+tidak dapat mengambil spesifikasi endpoint.
+
+Login Swagger terpisah dari sesi Flutter; login di aplikasi Flutter tidak
+otomatis membagikan sesi ke browser. Gunakan login pada halaman Swagger.
+Access token hanya dipakai selama halaman terbuka dan tidak disimpan permanen.
 
 ## Batasan InfinityFree Free untuk Laravel API
 
@@ -357,8 +392,13 @@ lama tidak aktif mungkin perlu menunggu proses bangun.
 
 Flutter tidak menjalankan Laravel API secara otomatis. Untuk pengembangan
 lokal, siapkan koneksi PostgreSQL Supabase di `backend/.env`, lalu jalankan
-`php artisan serve --host=0.0.0.0 --port=8000` dari folder `backend` dan
-biarkan prosesnya berjalan di terminal terpisah sebelum menjalankan Flutter.
+perintah berikut dari folder `backend`, dan biarkan prosesnya berjalan di
+terminal terpisah sebelum menjalankan Flutter:
+
+```powershell
+php -d extension=pdo_pgsql artisan serve --host=0.0.0.0 --port=8000
+```
+
 Supabase Project URL adalah layanan Auth/database, bukan URL Laravel API.
 Untuk penggunaan online, deploy backend Laravel dan arahkan
 `LARAVEL_API_URL` ke URL publik Laravel tersebut. Konfigurasi
@@ -370,7 +410,7 @@ dependency Flutter:
 flutter pub get
 ```
 
-Jika menjalankan konfigurasi `inventoryfti` dari VS Code, task
+Jika menjalankan konfigurasi `SiPinjam FTI` dari VS Code, task
 **Start Laravel API** akan menjalankan server Laravel secara otomatis.
 Pastikan koneksi database di `backend/.env` sudah diisi terlebih dahulu.
 

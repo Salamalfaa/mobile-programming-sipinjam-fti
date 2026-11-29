@@ -1,10 +1,13 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\InventoryController;
 use App\Http\Controllers\Api\V1\LoanController;
 use App\Http\Controllers\Api\V1\ProfileController;
+use App\Http\Middleware\AuditBusinessActivity;
 use App\Http\Middleware\AuthenticateSupabaseToken;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
@@ -22,8 +25,27 @@ Route::get('/health', static function (): JsonResponse {
     return response()->json(['status' => 'ok']);
 });
 
-Route::prefix('v1')->middleware([AuthenticateSupabaseToken::class, 'throttle:api'])->group(function (): void {
+Route::get('/openapi.json', static function (Request $request): JsonResponse {
+    $profile = $request->attributes->get('api_profile');
+    abort_unless($profile !== null && $profile->role === 'admin', 403, 'Dokumentasi API hanya tersedia untuk administrator.');
+
+    $specification = json_decode(
+        (string) file_get_contents(resource_path('api/openapi.json')),
+        true,
+        512,
+        JSON_THROW_ON_ERROR,
+    );
+
+    return response()->json($specification);
+})->middleware(AuthenticateSupabaseToken::class);
+
+Route::prefix('v1')->middleware([
+    AuthenticateSupabaseToken::class,
+    'throttle:api',
+    AuditBusinessActivity::class,
+])->group(function (): void {
     Route::get('/me', [ProfileController::class, 'me']);
+    Route::get('/audit-logs', [AuditLogController::class, 'index']);
     Route::get('/profiles', [ProfileController::class, 'profiles']);
     Route::get('/profiles/{uid}', [ProfileController::class, 'profile']);
     Route::put('/profiles/{uid}', [ProfileController::class, 'updateProfile']);
