@@ -9,6 +9,7 @@ vendor
 node_modules
 tests
 .phpunit.result.cache
+bootstrap/cache/*.php
 storage/logs/*
 storage/framework/cache/data/*
 storage/framework/sessions/*

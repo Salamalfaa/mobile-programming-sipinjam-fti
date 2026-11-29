@@ -310,6 +310,22 @@ Mulai API dari folder `backend`:
 php artisan serve --host=0.0.0.0 --port=8000
 ```
 
+## Batasan InfinityFree Free untuk Laravel API
+
+Akun InfinityFree Free tidak cocok untuk menjadi host Laravel REST API yang
+dipanggil aplikasi Flutter mobile dan terhubung langsung ke PostgreSQL Supabase.
+Dokumentasi InfinityFree menyatakan lapisan keamanan wajib mereka memblokir
+akses API dari aplikasi mobile, sedangkan paket Free tidak menyediakan
+`pdo_pgsql` dan membatasi koneksi keluar ke port tertentu yang tidak mencakup
+port PostgreSQL. Karena itu, API tidak akan berfungsi andal di paket ini meski
+file Laravel berhasil diunggah.
+
+Jangan unggah `backend/.env`, `DB_URL`, atau `APP_KEY` ke `htdocs`. Gunakan
+InfinityFree hanya untuk kebutuhan situs statis jika sesuai; host Laravel API
+di layanan lain yang mendukung PHP/Laravel, `pdo_pgsql`, dan koneksi PostgreSQL
+Supabase. Lihat [batasan API aplikasi mobile](https://forum.infinityfree.com/t/why-isnt-api-access-working-on-my-website/115198)
+dan [batasan PostgreSQL pada paket Free](https://forum.infinityfree.com/t/pdo-pgsql-outbound-connection-to-external-postgresql-database-fails/120562).
+
 ## Deploy Laravel API ke Render
 
 Render deploy dari repository GitHub, bukan dari file yang belum tersimpan di
@@ -380,16 +396,36 @@ Untuk produksi, isi `LARAVEL_API_URL` dengan base URL HTTPS API Laravel,
 termasuk `/api/v1`. Jangan memasukkan kredensial PostgreSQL atau JWT secret
 Supabase ke `--dart-define`.
 
-Untuk emulator atau smartphone Android, aktifkan USB debugging jika memakai
-perangkat fisik, sambungkan perangkat, lalu cari ID-nya dengan
-`flutter devices`. Ganti `ANDROID_DEVICE_ID` dengan ID yang ditampilkan:
+Cari ID perangkat dengan `flutter devices`, lalu ganti `ANDROID_DEVICE_ID`
+dengan ID yang ditampilkan. Untuk Android Emulator, gunakan alamat khusus
+emulator `10.0.2.2`:
 
 ```powershell
-flutter run -d ANDROID_DEVICE_ID `
+flutter run -d ANDROID_EMULATOR_ID `
   --dart-define=LARAVEL_API_URL=http://10.0.2.2:8000/api/v1 `
   --dart-define=SUPABASE_URL=https://PROJECT_REFERENCE.supabase.co `
   --dart-define=SUPABASE_PUBLISHABLE_KEY=PUBLISHABLE_KEY
 ```
+
+Untuk handphone Android fisik, komputer dan handphone harus berada di Wi-Fi
+yang sama. Jalankan task **Start Laravel API**, gunakan alamat IPv4 Wi-Fi
+komputer (lihat `ipconfig`), dan pastikan Windows Firewall mengizinkan koneksi
+TCP port 8000 pada jaringan **Private**. Ganti alamat contoh di bawah dengan
+alamat komputer yang sebenarnya:
+
+```powershell
+flutter run -d ANDROID_DEVICE_ID `
+  --dart-define=LARAVEL_API_URL=http://192.168.1.10:8000/api/v1 `
+  --dart-define=SUPABASE_URL=https://PROJECT_REFERENCE.supabase.co `
+  --dart-define=SUPABASE_PUBLISHABLE_KEY=PUBLISHABLE_KEY
+```
+
+Alamat LAN hanya untuk pengujian di Wi-Fi yang sama; alamatnya dapat berubah
+dan API tidak tersedia ketika komputer atau server dimatikan. Agar handphone
+dapat mengakses API dari jaringan mana pun, deploy Laravel ke hosting dengan
+URL HTTPS dan gunakan URL tersebut sebagai `LARAVEL_API_URL`. Hosting gratis
+dapat tidur atau memiliki batas ketersediaan, sehingga tidak menjamin layanan
+aktif tanpa henti.
 
 Pastikan redirect URL Android sudah didaftarkan di Supabase. Untuk menjalankan
 aplikasi desktop Windows, gunakan:
