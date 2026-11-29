@@ -18,6 +18,7 @@ class PortalDashboard extends StatefulWidget {
 
 class _PortalDashboardState extends State<PortalDashboard> {
   int _selectedIndex = 0;
+  final Set<String> _visitedDestinations = {'home'};
   bool _mobileSectionHeaderVisible = true;
   List<InventoryRecord> _itemsList = [];
   StreamSubscription<List<InventoryRecord>>? _inventorySubscription;
@@ -36,6 +37,17 @@ class _PortalDashboardState extends State<PortalDashboard> {
   String? _accountStatusError;
 
   bool get _administrator => widget.account.role == 'admin';
+
+  void _selectDestination(int index) {
+    final destinations = _destinations;
+    if (index < 0 || index >= destinations.length || index == _selectedIndex) {
+      return;
+    }
+    setState(() {
+      _selectedIndex = index;
+      _visitedDestinations.add(destinations[index].id);
+    });
+  }
 
   @override
   void initState() {
@@ -539,7 +551,7 @@ class _PortalDashboardState extends State<PortalDashboard> {
               destinations: destinations,
               selectedIndex: _selectedIndex,
               administrator: _administrator,
-              onSelected: (index) => setState(() => _selectedIndex = index),
+              onSelected: _selectDestination,
             ),
           Expanded(
             child: SafeArea(
@@ -552,6 +564,11 @@ class _PortalDashboardState extends State<PortalDashboard> {
                     backend: widget.backend,
                     profilePhotoBytes: _profilePhotoBytes,
                     onLogout: widget.onLogout,
+                    onOpenLoans: () => _selectDestination(
+                      _destinations.indexWhere(
+                        (destination) => destination.id == 'loans',
+                      ),
+                    ),
                   ),
                   Padding(
                     padding: EdgeInsets.zero,
@@ -619,37 +636,34 @@ class _PortalDashboardState extends State<PortalDashboard> {
                               },
                               child: ScrollConfiguration(
                                 behavior: const _DashboardScrollBehavior(),
-                                child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 360),
-                                  switchInCurve: Curves.easeOutCubic,
-                                  switchOutCurve: Curves.easeInCubic,
-                                  transitionBuilder: (child, animation) {
-                                    final eased = CurvedAnimation(
-                                      parent: animation,
-                                      curve: Curves.easeOutCubic,
-                                      reverseCurve: Curves.easeInCubic,
-                                    );
-                                    return FadeTransition(
-                                      opacity: eased,
-                                      child: SlideTransition(
-                                        position: Tween<Offset>(
-                                          begin: const Offset(0, .018),
-                                          end: Offset.zero,
-                                        ).animate(eased),
-                                        child: ScaleTransition(
-                                          scale: Tween<double>(
-                                            begin: .99,
-                                            end: 1,
-                                          ).animate(eased),
-                                          child: child,
+                                child: IndexedStack(
+                                  index: _selectedIndex,
+                                  children: [
+                                    for (
+                                      var index = 0;
+                                      index < destinations.length;
+                                      index++
+                                    )
+                                      KeyedSubtree(
+                                        key: ValueKey(
+                                          'page-${destinations[index].id}',
+                                        ),
+                                        child: TickerMode(
+                                          enabled: index == _selectedIndex,
+                                          child:
+                                              _visitedDestinations.contains(
+                                                destinations[index].id,
+                                              )
+                                              ? _buildPage(
+                                                  context,
+                                                  index,
+                                                  active:
+                                                      index == _selectedIndex,
+                                                )
+                                              : const SizedBox.shrink(),
                                         ),
                                       ),
-                                    );
-                                  },
-                                  child: KeyedSubtree(
-                                    key: ValueKey('page-$_selectedIndex'),
-                                    child: _buildPage(context),
-                                  ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -669,24 +683,25 @@ class _PortalDashboardState extends State<PortalDashboard> {
           : _BottomDock(
               destinations: destinations,
               selectedIndex: _selectedIndex,
-              onSelected: (index) => setState(() => _selectedIndex = index),
+              onSelected: _selectDestination,
             ),
     );
   }
 
-  Widget _buildPage(BuildContext context) {
-    switch (_destinations[_selectedIndex].id) {
+  Widget _buildPage(BuildContext context, int index, {required bool active}) {
+    switch (_destinations[index].id) {
       case 'home':
         return _DashboardHome(
           account: widget.account,
           administrator: _administrator,
           backend: widget.backend,
           items: _itemsList,
+          active: active,
           onNavigate: (destination) {
             final index = _destinations.indexWhere(
               (entry) => entry.id == destination,
             );
-            if (index >= 0) setState(() => _selectedIndex = index);
+            _selectDestination(index);
           },
         );
       case 'explore':
@@ -698,17 +713,15 @@ class _PortalDashboardState extends State<PortalDashboard> {
               final index = _destinations.indexWhere(
                 (entry) => entry.id == 'profile',
               );
-              if (index >= 0) setState(() => _selectedIndex = index);
+              _selectDestination(index);
             },
           );
         }
         return _StudentExplorePage(
           items: _itemsList,
           error: _inventoryError,
-          onScanQr: () => setState(
-            () => _selectedIndex = _destinations.indexWhere(
-              (entry) => entry.id == 'confirm',
-            ),
+          onScanQr: () => _selectDestination(
+            _destinations.indexWhere((entry) => entry.id == 'confirm'),
           ),
         );
       case 'inventory':
@@ -729,7 +742,7 @@ class _PortalDashboardState extends State<PortalDashboard> {
               final index = _destinations.indexWhere(
                 (entry) => entry.id == 'profile',
               );
-              if (index >= 0) setState(() => _selectedIndex = index);
+              _selectDestination(index);
             },
           );
         }
@@ -737,6 +750,7 @@ class _PortalDashboardState extends State<PortalDashboard> {
           administrator: _administrator,
           account: widget.account,
           backend: widget.backend,
+          active: active,
         );
       case 'confirm':
         if (!_schoolEmailVerified) {
@@ -747,7 +761,7 @@ class _PortalDashboardState extends State<PortalDashboard> {
               final index = _destinations.indexWhere(
                 (entry) => entry.id == 'profile',
               );
-              if (index >= 0) setState(() => _selectedIndex = index);
+              _selectDestination(index);
             },
           );
         }
@@ -757,11 +771,12 @@ class _PortalDashboardState extends State<PortalDashboard> {
           items: _itemsList,
         );
       case 'students':
-        return _AccountsPage(backend: widget.backend);
+        return _AccountsPage(backend: widget.backend, active: active);
       case 'profile':
         return _ProfilePage(
           account: widget.account,
           backend: widget.backend,
+          active: active,
           onPhotoChanged: (bytes) {
             if (mounted) setState(() => _profilePhotoBytes = bytes);
           },
@@ -1069,14 +1084,22 @@ class _SidebarDestinationButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = _DisplaySettingsScope.of(context).accentColor;
     return Material(
-      color: selected ? accent.withValues(alpha: .1) : Colors.transparent,
+      color: Colors.transparent,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         key: ValueKey('dashboard-nav-${destination.label}'),
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Box(
+          style: BoxStyler()
+              .padding(.symmetric(horizontal: 14, vertical: 13))
+              .borderRadius(.circular(14))
+              .color(
+                selected
+                    ? Theme.of(context).colorScheme.primaryContainer
+                          .withValues(alpha: .58)
+                    : Colors.transparent,
+              ),
           child: Row(
             children: [
               Icon(
@@ -1120,6 +1143,7 @@ class _DashboardHeader extends StatelessWidget {
     required this.backend,
     required this.profilePhotoBytes,
     required this.onLogout,
+    required this.onOpenLoans,
   });
 
   final LocalAccount account;
@@ -1127,6 +1151,7 @@ class _DashboardHeader extends StatelessWidget {
   final AccountBackend backend;
   final Uint8List? profilePhotoBytes;
   final VoidCallback onLogout;
+  final VoidCallback onOpenLoans;
 
   @override
   Widget build(BuildContext context) {
@@ -1175,7 +1200,11 @@ class _DashboardHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 4),
-        _NotificationBell(account: account, backend: backend),
+        _NotificationBell(
+          account: account,
+          backend: backend,
+          onOpenLoans: onOpenLoans,
+        ),
         const SizedBox(width: 4),
         IconButton(
           tooltip: 'Keluar Portal',
@@ -1333,10 +1362,15 @@ class _DashboardHeader extends StatelessWidget {
 }
 
 class _NotificationBell extends StatefulWidget {
-  const _NotificationBell({required this.account, required this.backend});
+  const _NotificationBell({
+    required this.account,
+    required this.backend,
+    required this.onOpenLoans,
+  });
 
   final LocalAccount account;
   final AccountBackend backend;
+  final VoidCallback onOpenLoans;
 
   @override
   State<_NotificationBell> createState() => _NotificationBellState();
@@ -1349,6 +1383,7 @@ class _NotificationBellState extends State<_NotificationBell> {
   String? _error;
   bool _receivedInitialLoans = false;
   final Set<String> _knownLoanIds = {};
+  final Map<String, String> _knownLoanStatuses = {};
   final Set<String> _seenDueSoonIds = {};
   final Set<String> _seenOverdueIds = {};
 
@@ -1369,7 +1404,14 @@ class _NotificationBellState extends State<_NotificationBell> {
                         loan.status != 'rejected',
                   )
                   .toList();
+              final hasStatusUpdates = loans.any((loan) {
+                final previousStatus = _knownLoanStatuses[loan.id];
+                return previousStatus != null && previousStatus != loan.status;
+              });
               _knownLoanIds.addAll(loans.map((loan) => loan.id));
+              _knownLoanStatuses.addEntries(
+                loans.map((loan) => MapEntry(loan.id, loan.status)),
+              );
               if (isInitialUpdate) {
                 _receivedInitialLoans = true;
                 _seenDueSoonIds.addAll(
@@ -1378,8 +1420,7 @@ class _NotificationBellState extends State<_NotificationBell> {
                 _seenOverdueIds.addAll(
                   _overdueFor(loans).map((loan) => loan.id),
                 );
-              } else if (widget.account.role == 'admin' &&
-                  newTodayLoans.isNotEmpty &&
+              } else if ((newTodayLoans.isNotEmpty || hasStatusUpdates) &&
                   _notificationsEnabled) {
                 _playNotificationSound();
               }
@@ -1432,19 +1473,39 @@ class _NotificationBellState extends State<_NotificationBell> {
         .toList();
   }
 
-  List<LoanRecord> get _todayLoans {
-    return _loans
-        .where((loan) => _isToday(loan.createdAt) && loan.status != 'rejected')
-        .toList();
+  List<LoanRecord> get _notificationLoans {
+    final now = DateTime.now().toUtc();
+    final historyCutoff = now.subtract(const Duration(days: 14));
+    final relevant =
+        _loans.where((loan) {
+          switch (loan.status) {
+            case 'pending':
+            case 'approved':
+              return true;
+            case 'active':
+              final dueAt = loan.dueAt?.toUtc();
+              return dueAt != null &&
+                  dueAt.difference(now) <= const Duration(minutes: 30);
+            case 'returned':
+            case 'rejected':
+              final activityAt = (loan.returnedAt ?? loan.createdAt)?.toUtc();
+              return activityAt != null && !activityAt.isBefore(historyCutoff);
+            default:
+              return false;
+          }
+        }).toList()..sort(
+          (a, b) =>
+              _notificationTimestampFor(b)
+                  .compareTo(_notificationTimestampFor(a)),
+        );
+    return relevant.take(12).toList();
   }
 
-  List<LoanRecord> get _notificationLoans {
-    if (widget.account.role != 'admin') return _dueSoon;
-    final unique = <String, LoanRecord>{
-      for (final loan in [..._todayLoans, ..._dueSoon]) loan.id: loan,
-    };
-    return unique.values.toList();
-  }
+  DateTime _notificationTimestampFor(LoanRecord loan) =>
+      loan.returnedAt ??
+      (loan.status == 'active' ? loan.dueAt : null) ??
+      loan.createdAt ??
+      DateTime.fromMillisecondsSinceEpoch(0);
 
   bool get _notificationsEnabled =>
       _DisplaySettingsScope.of(context).notificationsEnabled;
@@ -1483,90 +1544,314 @@ class _NotificationBellState extends State<_NotificationBell> {
     final settings = _DisplaySettingsScope.of(context);
     await showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Notifikasi SiPinjam'),
-        content: SizedBox(
-          width: 420,
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Pengingat di aplikasi'),
-                subtitle: const Text(
-                  'Tampilkan aktivitas pinjaman hari ini dan tenggat 30 menit '
-                  'ke depan, serta bunyikan peringatan saat aplikasi terbuka.',
-                ),
-                value: settings.notificationsEnabled,
-                onChanged: (enabled) => _updateDisplaySettings(
-                  dialogContext,
-                  account: widget.account,
-                  backend: widget.backend,
-                  notificationsEnabled: enabled,
-                ),
-              ),
-              if (_error != null)
-                _StatusStrip(title: 'Notifikasi gagal dimuat', detail: _error!)
-              else if (!settings.notificationsEnabled)
-                const _StatusStrip(
-                  title: 'Pengingat dinonaktifkan',
-                  detail: 'Aktifkan toggle untuk menampilkan aktivitas dan tenggat.',
-                )
-              else if (_notificationLoans.isEmpty)
-                const _StatusStrip(
-                  title: 'Belum ada aktivitas atau pengingat',
-                  detail: 'Peminjaman hari ini dan tenggat mendekat akan muncul di sini.',
-                )
-              else
-                for (final loan in _notificationLoans)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      loan.status == 'active' &&
-                              loan.dueAt != null &&
-                              !loan.dueAt!.toUtc().isAfter(
-                                DateTime.now().toUtc(),
-                              )
-                          ? Icons.timer_off_outlined
-                          : widget.account.role == 'admin'
-                          ? Icons.inventory_2_outlined
-                          : Icons.timer_outlined,
-                      color:
-                          loan.status == 'active' &&
-                              loan.dueAt != null &&
-                              !loan.dueAt!.toUtc().isAfter(
-                                DateTime.now().toUtc(),
-                              )
-                          ? Colors.red
-                          : widget.account.role == 'admin'
-                          ? _bluePrimary
-                          : Colors.orange,
+      builder: (dialogContext) {
+        final colors = Theme.of(dialogContext).colorScheme;
+        final pendingCount = _loans
+            .where(
+              (loan) => loan.status == 'pending' || loan.status == 'approved',
+            )
+            .length;
+        final dueCount = _dueSoon.length;
+        final returnedCount = _loans
+            .where((loan) => loan.status == 'returned')
+            .length;
+        return Dialog(
+          insetPadding: const EdgeInsets.all(16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(26),
+          ),
+          child: SizedBox(
+            width: 560,
+            height: MediaQuery.sizeOf(dialogContext).height * .84,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        backgroundColor: colors.primaryContainer,
+                        child: Icon(
+                          Icons.notifications_active_rounded,
+                          color: colors.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.account.role == 'admin'
+                                  ? 'Notifikasi Administrator'
+                                  : 'Notifikasi Peminjaman',
+                              style: TextStyle(
+                                color: colors.onSurface,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 17,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              'Status transaksi tersinkron dengan riwayat pinjaman.',
+                              style: TextStyle(
+                                color: colors.onSurfaceVariant,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        key: const ValueKey('notification-close'),
+                        tooltip: 'Tutup notifikasi',
+                        onPressed: () => Navigator.pop(dialogContext),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _notificationSummaryChip(
+                        context: dialogContext,
+                        label: 'Menunggu',
+                        count: pendingCount,
+                        color: Colors.orange,
+                      ),
+                      _notificationSummaryChip(
+                        context: dialogContext,
+                        label: 'Tenggat',
+                        count: dueCount,
+                        color: dueCount > 0 ? colors.error : colors.primary,
+                      ),
+                      _notificationSummaryChip(
+                        context: dialogContext,
+                        label: 'Selesai',
+                        count: returnedCount,
+                        color: _emeraldAccent,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  SwitchListTile.adaptive(
+                    key: const ValueKey('notification-setting-switch'),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    title: const Text('Pengingat di aplikasi'),
+                    subtitle: const Text(
+                      'Bunyikan peringatan saat ada status baru atau tenggat mendekat.',
                     ),
-                    title: Text(loan.itemName),
-                    subtitle: Text(
-                      widget.account.role == 'admin'
-                          ? '${loan.borrowerName} · NIM ${loan.nim}'
-                                '${loan.dueAt == null ? '' : ' · ${loan.dueAt!.toLocal()}'}'
-                          : loan.dueAt != null &&
-                                !loan.dueAt!.toUtc().isAfter(
-                                  DateTime.now().toUtc(),
-                                )
-                          ? 'Terlambat mengembalikan · ${loan.dueAt!.toLocal()}'
-                          : 'Segera kembalikan · ${loan.dueAt!.toLocal()}',
+                    value: settings.notificationsEnabled,
+                    onChanged: (enabled) => _updateDisplaySettings(
+                      dialogContext,
+                      account: widget.account,
+                      backend: widget.backend,
+                      notificationsEnabled: enabled,
                     ),
                   ),
-            ],
+                  const Divider(height: 16),
+                  Expanded(
+                    child: _error != null
+                        ? Center(
+                            child: _StatusStrip(
+                              title: 'Notifikasi gagal dimuat',
+                              detail: _error!,
+                            ),
+                          )
+                        : !settings.notificationsEnabled
+                        ? const Center(
+                            child: _StatusStrip(
+                              title: 'Pengingat dinonaktifkan',
+                              detail: 'Aktifkan pengingat untuk melihat aktivitas status terbaru.',
+                            ),
+                          )
+                        : _notificationLoans.isEmpty
+                        ? const Center(
+                            child: _StatusStrip(
+                              title: 'Belum ada notifikasi',
+                              detail: 'Pengajuan, pengembalian, atau tenggat akan muncul di sini.',
+                            ),
+                          )
+                        : ListView.separated(
+                            key: const ValueKey('notification-list'),
+                            itemCount: _notificationLoans.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 8),
+                            itemBuilder: (context, index) {
+                              final loan = _notificationLoans[index];
+                              final color = _notificationColor(loan, colors);
+                              final timestamp =
+                                  loan.returnedAt ??
+                                  (loan.status == 'active'
+                                      ? loan.dueAt
+                                      : loan.createdAt);
+                              final subtitle = widget.account.role == 'admin'
+                                  ? '${loan.borrowerName} · NIM ${loan.nim}\n'
+                                        '${_notificationMessage(loan)}'
+                                  : _notificationMessage(loan);
+                              return Container(
+                                decoration: BoxDecoration(
+                                  color: colors.surfaceContainerLow,
+                                  borderRadius: BorderRadius.circular(17),
+                                  border: Border.all(
+                                    color: color.withValues(alpha: .2),
+                                  ),
+                                ),
+                                child: Material(
+                                  color: colors.surfaceContainerLow,
+                                  borderRadius: BorderRadius.circular(17),
+                                  child: ListTile(
+                                    key: ValueKey(
+                                      'notification-loan-${loan.id}',
+                                    ),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 3,
+                                    ),
+                                    leading: CircleAvatar(
+                                      backgroundColor: color.withValues(
+                                        alpha: .12,
+                                      ),
+                                      child: Icon(
+                                        _notificationIcon(loan),
+                                        color: color,
+                                        size: 19,
+                                      ),
+                                    ),
+                                    title: Text(
+                                      loan.itemName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      '$subtitle\n${timestamp == null ? 'Waktu tidak tersedia' : _formatLoanDate(timestamp)}',
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                    isThreeLine: true,
+                                    trailing: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 96,
+                                      ),
+                                      child: Text(
+                                        _notificationStatusLabel(loan),
+                                        maxLines: 2,
+                                        textAlign: TextAlign.end,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: color,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                    onTap: () {
+                                      Navigator.pop(dialogContext);
+                                      widget.onOpenLoans();
+                                    },
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                  const Divider(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          widget.account.role == 'admin'
+                              ? 'Pengajuan menunggu, tenggat dekat, dan aktivitas 14 hari terakhir.'
+                              : 'Pembaruan status transaksi dan pengingat tenggat Anda.',
+                          style: TextStyle(
+                            color: colors.onSurfaceVariant,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonalIcon(
+                        key: const ValueKey('notification-open-history'),
+                        onPressed: () {
+                          Navigator.pop(dialogContext);
+                          widget.onOpenLoans();
+                        },
+                        icon: const Icon(Icons.history_rounded, size: 18),
+                        label: const Text('Riwayat'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Tutup'),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
+
+  String _notificationStatusLabel(LoanRecord loan) => switch (loan.status) {
+    'pending' => 'Menunggu',
+    'approved' => 'Disetujui',
+    'active' => _overdueFor([loan]).isNotEmpty ? 'Terlambat' : 'Dipinjam',
+    'returned' => 'Dikembalikan',
+    'rejected' => 'Ditolak',
+    _ => loan.status,
+  };
+
+  IconData _notificationIcon(LoanRecord loan) => switch (loan.status) {
+    'pending' => Icons.hourglass_top_rounded,
+    'approved' => Icons.verified_outlined,
+    'active' =>
+      _overdueFor([loan]).isNotEmpty
+          ? Icons.timer_off_outlined
+          : Icons.timer_outlined,
+    'returned' => Icons.assignment_turned_in_rounded,
+    'rejected' => Icons.block_rounded,
+    _ => Icons.notifications_outlined,
+  };
+
+  Color _notificationColor(LoanRecord loan, ColorScheme colors) =>
+      switch (loan.status) {
+        'pending' => Colors.orange,
+        'approved' => colors.primary,
+        'active' =>
+          _overdueFor([loan]).isNotEmpty ? colors.error : Colors.orange,
+        'returned' => _emeraldAccent,
+        'rejected' => colors.error,
+        _ => colors.onSurfaceVariant,
+      };
+
+  String _notificationMessage(LoanRecord loan) => switch (loan.status) {
+    'pending' =>
+      widget.account.role == 'admin'
+          ? 'Pengajuan baru perlu ditinjau.'
+          : 'Menunggu persetujuan Administrator.',
+    'approved' =>
+      widget.account.role == 'admin'
+          ? 'Menunggu mahasiswa memindai QR serah-terima.'
+          : 'Pengajuan disetujui. Silakan pindai QR serah-terima.',
+    'active' =>
+      _overdueFor([loan]).isNotEmpty
+          ? 'Pengembalian melewati batas waktu.'
+          : 'Tenggat pengembalian mendekat.',
+    'returned' =>
+      loan.returnedConditionStatus == null
+          ? 'Pengembalian telah dicatat.'
+          : 'Pengembalian dicatat · Kondisi ${inventoryConditionLabel(loan.returnedConditionStatus!)}.',
+    'rejected' => 'Pengajuan peminjaman ditolak.',
+    _ => 'Status peminjaman diperbarui.',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -1575,6 +1860,7 @@ class _NotificationBellState extends State<_NotificationBell> {
         ? _notificationLoans.length
         : 0;
     return IconButton(
+      key: const ValueKey('notification-bell'),
       tooltip: settings.notificationsEnabled
           ? 'Notifikasi ($alerts)'
           : 'Notifikasi nonaktif',
@@ -1601,7 +1887,7 @@ class _NotificationBellState extends State<_NotificationBell> {
                 ),
                 alignment: Alignment.center,
                 child: Text(
-                  '$alerts',
+                  alerts > 9 ? '9+' : '$alerts',
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 9,
@@ -1618,6 +1904,25 @@ class _NotificationBellState extends State<_NotificationBell> {
       ),
     );
   }
+}
+
+Widget _notificationSummaryChip({
+  required BuildContext context,
+  required String label,
+  required int count,
+  required Color color,
+}) {
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .1),
+      borderRadius: BorderRadius.circular(99),
+    ),
+    child: Text(
+      '$label · $count',
+      style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w800),
+    ),
+  );
 }
 
 class _WibClock extends StatefulWidget {
@@ -1819,38 +2124,35 @@ class _BottomDock extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 720),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(28),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                child: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: colors.surface.withValues(
-                      alpha: colors.brightness == Brightness.dark ? .96 : .94,
-                    ),
-                    borderRadius: BorderRadius.circular(28),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.15),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.3),
-                        blurRadius: 30,
-                        offset: const Offset(0, 10),
-                      ),
-                    ],
+              child: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: colors.surface.withValues(
+                    alpha: colors.brightness == Brightness.dark ? .96 : .94,
                   ),
-                  child: Row(
-                    children: [
-                      for (var index = 0; index < destinations.length; index++)
-                        Expanded(
-                          child: _DockButton(
-                            destination: destinations[index],
-                            selected: index == selectedIndex,
-                            onTap: () => onSelected(index),
-                          ),
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.15),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: .16),
+                      blurRadius: 18,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    for (var index = 0; index < destinations.length; index++)
+                      Expanded(
+                        child: _DockButton(
+                          destination: destinations[index],
+                          selected: index == selectedIndex,
+                          onTap: () => onSelected(index),
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -1881,7 +2183,7 @@ class _DockButton extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
+        duration: const Duration(milliseconds: 180),
         curve: Curves.easeOutCubic,
         padding: const EdgeInsets.symmetric(vertical: 6),
         decoration: BoxDecoration(
@@ -1890,9 +2192,9 @@ class _DockButton extends StatelessWidget {
           boxShadow: selected
               ? [
                   BoxShadow(
-                    color: accent.withValues(alpha: 0.4),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
+                    color: accent.withValues(alpha: .28),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
                   ),
                 ]
               : null,
@@ -1933,6 +2235,7 @@ class _DashboardHome extends StatefulWidget {
     required this.administrator,
     required this.backend,
     required this.items,
+    required this.active,
     required this.onNavigate,
   });
 
@@ -1940,6 +2243,7 @@ class _DashboardHome extends StatefulWidget {
   final bool administrator;
   final AccountBackend backend;
   final List<InventoryRecord> items;
+  final bool active;
   final ValueChanged<String> onNavigate;
 
   @override
@@ -1953,6 +2257,8 @@ class _DashboardHomeState extends State<_DashboardHome>
   List<LoanRecord> _loans = [];
   int _studentCount = 0;
   int _administratorCount = 0;
+  String? _loansError;
+  String? _profilesError;
   late final AnimationController _entranceController;
 
   @override
@@ -1960,18 +2266,21 @@ class _DashboardHomeState extends State<_DashboardHome>
     super.initState();
     _entranceController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 760),
+      duration: const Duration(milliseconds: 520),
     )..forward();
     _loanSubscription = widget.backend
         .watchLoans(widget.account)
         .listen(
           (loans) {
-            if (mounted) setState(() => _loans = loans);
+            if (mounted) {
+              setState(() {
+                _loans = loans;
+                _loansError = null;
+              });
+            }
           },
           onError: (Object error) {
-            if (mounted) {
-              _showSnackBar(context, 'Ringkasan pinjaman gagal dimuat: $error');
-            }
+            if (mounted) setState(() => _loansError = _authError(error));
           },
         );
     if (widget.administrator) {
@@ -1985,16 +2294,39 @@ class _DashboardHomeState extends State<_DashboardHome>
               _administratorCount = profiles
                   .where((profile) => profile.role == 'admin')
                   .length;
+              _profilesError = null;
             });
           }
         },
         onError: (Object error) {
           if (mounted) {
-            _showSnackBar(context, 'Ringkasan akun gagal dimuat: $error');
+            setState(() => _profilesError = _authError(error));
           }
         },
       );
     }
+    if (!widget.active) _pauseSubscriptions();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DashboardHome oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active == widget.active) return;
+    if (widget.active) {
+      _resumeSubscriptions();
+    } else {
+      _pauseSubscriptions();
+    }
+  }
+
+  void _pauseSubscriptions() {
+    _loanSubscription?.pause();
+    _profileSubscription?.pause();
+  }
+
+  void _resumeSubscriptions() {
+    _loanSubscription?.resume();
+    _profileSubscription?.resume();
   }
 
   @override
@@ -2112,6 +2444,16 @@ class _DashboardHomeState extends State<_DashboardHome>
           ),
         ),
         const SizedBox(height: 16),
+        if (_loansError != null || _profilesError != null) ...[
+          _ConnectionWarning(
+            detail: [
+              if (_profilesError != null) 'Ringkasan akun: $_profilesError',
+              if (_loansError != null) 'Ringkasan pinjaman: $_loansError',
+              'Data terakhir tetap ditampilkan. Sistem mencoba kembali otomatis.',
+            ].join(' '),
+          ),
+          const SizedBox(height: 16),
+        ],
         LayoutBuilder(
           builder: (context, constraints) {
             final columns = constraints.maxWidth >= 900 ? 4 : 2;
@@ -2269,42 +2611,39 @@ class _HeroBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width < 520;
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(compact ? 18 : 26),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF0F172A), Color(0xFF1E293B), Color(0xFF0F3854)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(26),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.2),
-            blurRadius: 25,
-            offset: const Offset(0, 10),
+    return Box(
+      style: BoxStyler()
+          .padding(.all(compact ? 20 : 30))
+          .borderRadius(.circular(28))
+          .linearGradient(
+            colors: const [
+              Color(0xFF10213B),
+              Color(0xFF173451),
+              Color(0xFF0F4564),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          )
+          .shadow(
+            .color(
+              Colors.black.withValues(alpha: .2),
+            ).blurRadius(25).offset(x: 0, y: 10),
           ),
-        ],
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: _blueAccent.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: _blueAccent.withValues(alpha: 0.4)),
-            ),
-            child: const Text(
+          Box(
+            style: BoxStyler()
+                .padding(.symmetric(horizontal: 12, vertical: 7))
+                .borderRadius(.circular(20))
+                .color(Colors.white.withValues(alpha: .12)),
+            child: StyledText(
               'SELAMAT DATANG DI SIPINJAM FTI UNHASY',
-              style: TextStyle(
-                color: _blueAccent,
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.8,
-              ),
+              style: TextStyler()
+                  .color(const Color(0xFF7DD3FC))
+                  .fontSize(10)
+                  .fontWeight(.w800)
+                  .letterSpacing(.8),
             ),
           ),
           const SizedBox(height: 14),
@@ -2406,30 +2745,26 @@ class _StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Theme.of(context).dividerColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 15,
-            offset: const Offset(0, 5),
+    return Box(
+      style: BoxStyler()
+          .padding(.all(18))
+          .color(_mixSurface())
+          .borderRadius(.circular(22))
+          .border(.color(_mixOutline()))
+          .shadow(
+            .color(
+              Colors.black.withValues(alpha: .035),
+            ).blurRadius(16).offset(x: 0, y: 6),
           ),
-        ],
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: data.color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-            ),
+          Box(
+            style: BoxStyler()
+                .padding(.all(10))
+                .borderRadius(.circular(14))
+                .color(data.color.withValues(alpha: .12)),
             child: Icon(data.icon, size: 20, color: data.color),
           ),
           Column(
@@ -2760,6 +3095,58 @@ class _AccountDonutPainter extends CustomPainter {
       oldDelegate.administratorColor != administratorColor ||
       oldDelegate.studentColor != studentColor ||
       oldDelegate.trackColor != trackColor;
+}
+
+class _ConnectionWarning extends StatelessWidget {
+  const _ConnectionWarning({required this.detail});
+
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.errorContainer.withValues(
+          alpha: colors.brightness == Brightness.dark ? .34 : .62,
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: colors.error.withValues(alpha: .22)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.cloud_off_rounded, color: colors.error, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Koneksi API sedang terganggu',
+                  style: TextStyle(
+                    color: colors.onErrorContainer,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  detail,
+                  style: TextStyle(
+                    color: colors.onErrorContainer,
+                    fontSize: 11,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _StatusStrip extends StatelessWidget {

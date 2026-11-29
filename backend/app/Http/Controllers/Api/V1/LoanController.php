@@ -25,7 +25,12 @@ class LoanController extends Controller
     {
         $student = $this->currentProfile($request);
         abort_unless($student->role === 'mhs' && $student->is_active, 403, 'Peminjaman hanya untuk akun mahasiswa aktif.');
-        $values = $request->validate(['item_id' => ['required', 'uuid'], 'qr_token' => ['required', 'uuid']]);
+        $values = $request->validate([
+            'item_id' => ['required', 'uuid'],
+            'qr_token' => ['required', 'uuid'],
+            'use_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'return_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:use_date'],
+        ]);
 
         $loanId = DB::transaction(function () use ($student, $values): string {
             $profile = DB::table('profiles')->where('id', $student->id)->lockForUpdate()->first();
@@ -52,6 +57,8 @@ class LoanController extends Controller
                 'id' => $id, 'user_id' => $student->id, 'item_id' => $item->id,
                 'item_name' => $item->name, 'item_code' => $item->code,
                 'borrower_name' => $profile->name, 'nim' => $profile->nim, 'prodi' => $profile->prodi,
+                'requested_use_date' => $values['use_date'],
+                'requested_return_date' => $values['return_date'],
                 'status' => 'pending', 'started_at' => null, 'due_at' => null,
                 'returned_at' => null, 'returned_by' => null, 'note' => $item->return_note, 'created_at' => now(),
             ]);
@@ -65,16 +72,26 @@ class LoanController extends Controller
     public function markLoanReturned(Request $request, string $id): JsonResponse
     {
         $admin = $this->requireAdmin($request);
-        DB::transaction(function () use ($admin, $id): void {
+        $inspection = $request->validate([
+            'condition_status' => ['required', 'string', 'in:baik,perlu_diperiksa,perlu_perbaikan'],
+            'inspection_note' => ['nullable', 'string', 'max:1000'],
+        ]);
+        DB::transaction(function () use ($admin, $id, $inspection): void {
             $loan = DB::table('loans')->where('id', $id)->lockForUpdate()->first();
             abort_if($loan === null || $loan->status !== 'active', 422, 'Peminjaman aktif tidak ditemukan.');
             $item = DB::table('inventory_items')->where('id', $loan->item_id)->lockForUpdate()->first();
             abort_if($item === null || $item->available >= $item->total, 422, 'Kuota inventaris tidak konsisten.');
             DB::table('loans')->where('id', $id)->update([
-                'status' => 'returned', 'returned_at' => now(), 'returned_by' => $admin->id,
+                'status' => 'returned',
+                'returned_at' => now(),
+                'returned_by' => $admin->id,
+                'returned_condition_status' => $inspection['condition_status'],
+                'return_inspection_note' => trim($inspection['inspection_note'] ?? ''),
             ]);
             DB::table('inventory_items')->where('id', $item->id)->update([
-                'available' => $item->available + 1, 'updated_at' => now(),
+                'available' => $item->available + 1,
+                'condition_status' => $inspection['condition_status'],
+                'updated_at' => now(),
             ]);
         });
 

@@ -11,7 +11,7 @@ class PortalPage extends StatefulWidget {
 
 class _PortalPageState extends State<PortalPage> {
   late final AccountBackend _backend =
-      widget.backend ?? LaravelAccountBackend();
+      widget.backend ?? createDefaultAccountBackend();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _nameController = TextEditingController();

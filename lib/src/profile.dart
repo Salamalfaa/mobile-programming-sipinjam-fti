@@ -5,11 +5,13 @@ class _ProfilePage extends StatefulWidget {
     required this.account,
     required this.backend,
     required this.onPhotoChanged,
+    required this.active,
   });
 
   final LocalAccount account;
   final AccountBackend backend;
   final ValueChanged<Uint8List?> onPhotoChanged;
+  final bool active;
 
   @override
   State<_ProfilePage> createState() => _ProfilePageState();
@@ -166,6 +168,20 @@ class _ProfilePageState extends State<_ProfilePage> {
               }
             },
           );
+      if (!widget.active) {
+        _schoolEmailSubscription?.pause();
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _ProfilePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active == widget.active) return;
+    if (widget.active) {
+      _schoolEmailSubscription?.resume();
+    } else {
+      _schoolEmailSubscription?.pause();
     }
   }
 
@@ -1053,11 +1069,13 @@ class _InventoryTile extends StatelessWidget {
     required this.code,
     required this.availability,
     required this.category,
+    required this.conditionStatus,
     required this.durationMinutes,
     required this.available,
     required this.total,
     this.actionLabel,
     this.onAction,
+    this.onViewDetails,
     this.onEdit,
     this.onDelete,
     this.onQr,
@@ -1069,11 +1087,13 @@ class _InventoryTile extends StatelessWidget {
   final String code;
   final String availability;
   final String category;
+  final String conditionStatus;
   final int durationMinutes;
   final int available;
   final int total;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final VoidCallback? onViewDetails;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
   final VoidCallback? onQr;
@@ -1090,6 +1110,11 @@ class _InventoryTile extends StatelessWidget {
     final hasAdminActions = onEdit != null || onDelete != null || onQr != null;
     final stockRatio = total > 0 ? (available / total).clamp(0.0, 1.0) : 0.0;
     final stockColor = available == 0 ? colors.error : colors.primary;
+    final conditionColor = switch (conditionStatus) {
+      'perlu_diperiksa' => colors.tertiary,
+      'perlu_perbaikan' => colors.error,
+      _ => colors.primary,
+    };
 
     return Container(
       decoration: BoxDecoration(
@@ -1164,6 +1189,20 @@ class _InventoryTile extends StatelessWidget {
                         : Icons.remove_circle_outline_rounded,
                     label: available > 0 ? 'Tersedia' : 'Habis',
                     foreground: available > 0 ? colors.primary : colors.error,
+                  ),
+                ),
+                Positioned(
+                  bottom: 14,
+                  left: 14,
+                  child: _inventoryBadge(
+                    context,
+                    icon: switch (conditionStatus) {
+                      'perlu_diperiksa' => Icons.fact_check_outlined,
+                      'perlu_perbaikan' => Icons.build_circle_outlined,
+                      _ => Icons.verified_outlined,
+                    },
+                    label: inventoryConditionLabel(conditionStatus),
+                    foreground: conditionColor,
                   ),
                 ),
                 Positioned(
@@ -1264,6 +1303,35 @@ class _InventoryTile extends StatelessWidget {
                 Row(
                   children: [
                     Icon(
+                      Icons.health_and_safety_outlined,
+                      size: 16,
+                      color: conditionColor,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Kondisi barang',
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      inventoryConditionLabel(conditionStatus),
+                      style: TextStyle(
+                        color: conditionColor,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 13),
+                Row(
+                  children: [
+                    Icon(
                       Icons.schedule_rounded,
                       size: 16,
                       color: colors.onSurfaceVariant,
@@ -1295,21 +1363,46 @@ class _InventoryTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 11),
                   if (hasStudentAction)
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: onAction,
-                        icon: const Icon(Icons.qr_code_scanner_rounded),
-                        label: Text(actionLabel!),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: _bluePrimary,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                    Column(
+                      children: [
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: onAction,
+                            icon: const Icon(Icons.qr_code_scanner_rounded),
+                            label: Text(actionLabel!),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _bluePrimary,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                        if (onViewDetails != null) ...[
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              key: ValueKey('inventory-details-$code'),
+                              onPressed: onViewDetails,
+                              icon: const Icon(Icons.info_outline_rounded),
+                              label: const Text('Lihat detail inventaris'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: colors.primary,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 11,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     )
                   else
                     Row(

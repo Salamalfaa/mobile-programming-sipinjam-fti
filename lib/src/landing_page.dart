@@ -245,6 +245,47 @@ class _HeroMeshPainter extends CustomPainter {
     canvas.drawCircle(Offset(dx1, dy1), size.width * 0.3, paint1);
     canvas.drawCircle(Offset(dx2, dy2), size.width * 0.35, paint2);
     canvas.drawCircle(Offset(dx3, dy3), size.width * 0.25, paint3);
+
+    final geometryPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.055)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    canvas.drawCircle(
+      Offset(size.width * 0.92, size.height * 0.16),
+      size.shortestSide * 0.11,
+      geometryPaint,
+    );
+    canvas.drawCircle(
+      Offset(size.width * 0.92, size.height * 0.16),
+      size.shortestSide * 0.17,
+      geometryPaint,
+    );
+    canvas.save();
+    canvas.translate(size.width * 0.08, size.height * 0.78);
+    canvas.rotate(-math.pi / 8);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: size.shortestSide * 0.18,
+          height: size.shortestSide * 0.18,
+        ),
+        Radius.circular(size.shortestSide * 0.025),
+      ),
+      geometryPaint,
+    );
+    canvas.restore();
+
+    final dotPaint = Paint()
+      ..color = _blueAccent.withValues(alpha: 0.24)
+      ..style = PaintingStyle.fill;
+    for (final point in [
+      Offset(size.width * 0.85, size.height * 0.12),
+      Offset(size.width * 0.96, size.height * 0.28),
+      Offset(size.width * 0.12, size.height * 0.72),
+    ]) {
+      canvas.drawCircle(point, 2.5, dotPaint);
+    }
   }
 
   @override
@@ -809,13 +850,12 @@ class _FeatureCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       width: width,
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.08),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
-          borderRadius: BorderRadius.circular(20),
-        ),
+      child: Box(
+        style: BoxStyler()
+            .padding(.all(16))
+            .borderRadius(.circular(22))
+            .color(Colors.white.withValues(alpha: .08))
+            .border(.color(Colors.white.withValues(alpha: .15))),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -895,324 +935,623 @@ class _AuthCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width <= 600;
-    return Container(
-      padding: EdgeInsets.all(compact ? 18 : 28),
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeInOutCubic,
+      padding: const EdgeInsets.all(1.5),
+      key: const ValueKey('auth-card-frame'),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: const Color(0xFFE8EEF5)),
+        gradient: LinearGradient(
+          colors: registering
+              ? const [_purpleAccent, _cyanGlow, _bluePrimary]
+              : const [_bluePrimary, _blueAccent, _cyanGlow],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(30),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.2),
-            blurRadius: 34,
-            offset: const Offset(0, 12),
+            color: (registering ? _purpleAccent : _blueAccent).withValues(
+              alpha: .22,
+            ),
+            blurRadius: 32,
+            offset: const Offset(0, 14),
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: .16),
+            blurRadius: 40,
+            offset: const Offset(0, 20),
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 260),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0, 0.04),
-                  end: Offset.zero,
-                ).animate(animation),
-                child: child,
-              ),
-            ),
-            child: Column(
-              key: ValueKey(registering),
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: Box(
+        style: BoxStyler()
+            .padding(.all(compact ? 20 : 30))
+            .borderRadius(.circular(28))
+            .color(Colors.white)
+            .border(.color(const Color(0xFFE3EAF3))),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text(
-                  registering ? 'Pendaftaran Mahasiswa' : 'Selamat Datang',
-                  style: const TextStyle(
-                    color: _navyDark,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  registering
-                      ? 'Buat akun mahasiswa untuk mengakses seluruh portal.'
-                      : 'Masuk ke SiPinjam FTI UNHASY Tebuireng Jombang.',
-                  style: const TextStyle(
-                    color: _textMuted,
-                    fontSize: 13,
-                    height: 1.5,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF1F5F9),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(
-              children: [
-                _AuthTab(
-                  title: 'Masuk',
-                  selected: !registering,
-                  onTap: () => onRegisterChanged(false),
-                ),
-                _AuthTab(
-                  title: 'Daftar Mahasiswa',
-                  selected: registering,
-                  onTap: () => onRegisterChanged(true),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOutCubic,
-            alignment: Alignment.topCenter,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 260),
-              reverseDuration: const Duration(milliseconds: 220),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: SizeTransition(
-                  sizeFactor: animation,
-                  alignment: Alignment.topCenter,
-                  child: child,
-                ),
-              ),
-              child: registering
-                  ? Column(
-                      key: const ValueKey('register-fields'),
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const _FieldLabel('Nama Lengkap (sesuai KTM)'),
-                        TextField(
-                          controller: nameController,
-                          textCapitalization: TextCapitalization.words,
-                          decoration: const InputDecoration(
-                            hintText: 'Masukkan nama Anda',
+                _MorphingAuthEmblem(registering: registering),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _bluePrimary.withValues(alpha: .07),
+                          borderRadius: BorderRadius.circular(30),
+                          border: Border.all(
+                            color: _bluePrimary.withValues(alpha: .12),
                           ),
                         ),
-                        const SizedBox(height: 14),
-                      ],
-                    )
-                  : Column(
-                      key: const ValueKey('login-roles'),
-                      children: [
-                        Row(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Expanded(
-                              child: _RoleButton(
-                                label: 'Administrator',
-                                detail: 'Akses administrator',
-                                icon: Icons.shield_rounded,
-                                selected: role == 'admin',
-                                onTap: () => onRoleChanged('admin'),
-                              ),
+                            Icon(
+                              registering
+                                  ? Icons.person_add_alt_1_rounded
+                                  : Icons.verified_user_rounded,
+                              color: _bluePrimary,
+                              size: 12,
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: _RoleButton(
-                                label: 'Mahasiswa',
-                                detail: 'Akses mahasiswa',
-                                icon: Icons.school_rounded,
-                                selected: role == 'mhs',
-                                onTap: () => onRoleChanged('mhs'),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                registering
+                                    ? 'AKUN MAHASISWA'
+                                    : 'PORTAL AMAN FTI',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: _bluePrimary,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: .7,
+                                ),
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 16),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: 8),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 300),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, animation) => FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0, .08),
+                              end: Offset.zero,
+                            ).animate(animation),
+                            child: child,
+                          ),
+                        ),
+                        child: Column(
+                          key: ValueKey(registering),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              registering
+                                  ? 'Pendaftaran Mahasiswa'
+                                  : 'Selamat Datang',
+                              style: TextStyle(
+                                color: _navyDark,
+                                fontSize: compact ? 19 : 23,
+                                height: 1.12,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -.5,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              registering
+                                  ? 'Buat akun untuk memulai peminjaman.'
+                                  : 'Masuk ke SiPinjam FTI UNHASY.',
+                              style: const TextStyle(
+                                color: _textMuted,
+                                fontSize: 12,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ),
-          const _FieldLabel('Email Akun'),
-          TextField(
-            controller: emailController,
-            keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(hintText: 'nama@email.com'),
-          ),
-          const SizedBox(height: 14),
-          const _FieldLabel('Kata Sandi'),
-          TextField(
-            controller: passwordController,
-            obscureText: true,
-            decoration: InputDecoration(
-              hintText: registering
-                  ? 'Minimal 6 karakter'
-                  : 'Masukkan kata sandi',
-            ),
-            onSubmitted: (_) => onSubmit(),
-          ),
-          const SizedBox(height: 20),
-          ElevatedButton(
-            key: const ValueKey('auth-submit'),
-            onPressed: busy ? null : onSubmit,
-            style: ElevatedButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
-              backgroundColor: _bluePrimary,
-              foregroundColor: Colors.white,
-              elevation: 3,
-              shape: RoundedRectangleBorder(
+            const SizedBox(height: 20),
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5F9),
                 borderRadius: BorderRadius.circular(16),
               ),
-              textStyle: const TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 15,
+              child: Row(
+                children: [
+                  _AuthTab(
+                    title: 'Masuk',
+                    selected: !registering,
+                    onTap: () => onRegisterChanged(false),
+                  ),
+                  _AuthTab(
+                    title: 'Daftar Mahasiswa',
+                    selected: registering,
+                    onTap: () => onRegisterChanged(true),
+                  ),
+                ],
               ),
             ),
-            child: busy
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: Colors.white,
-                    ),
-                  )
-                : Text(registering ? 'Buat Akun Mahasiswa' : 'Masuk Portal'),
-          ),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 280),
-            curve: Curves.easeInOutCubic,
-            alignment: Alignment.topCenter,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 240),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: SizeTransition(
-                  sizeFactor: animation,
-                  alignment: Alignment.topCenter,
-                  child: child,
+            const SizedBox(height: 18),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeInOutCubic,
+              alignment: Alignment.topCenter,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 260),
+                reverseDuration: const Duration(milliseconds: 220),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: SizeTransition(
+                    sizeFactor: animation,
+                    alignment: Alignment.topCenter,
+                    child: child,
+                  ),
+                ),
+                child: registering
+                    ? Column(
+                        key: const ValueKey('register-fields'),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const _FieldLabel('Nama Lengkap (sesuai KTM)'),
+                          TextField(
+                            controller: nameController,
+                            textCapitalization: TextCapitalization.words,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.name],
+                            decoration: const InputDecoration(
+                              hintText: 'Masukkan nama sesuai KTM',
+                              prefixIcon: Icon(Icons.badge_outlined),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+                      )
+                    : Column(
+                        key: const ValueKey('login-roles'),
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _RoleButton(
+                                  label: 'Administrator',
+                                  detail: 'Akses administrator',
+                                  icon: Icons.shield_rounded,
+                                  selected: role == 'admin',
+                                  onTap: () => onRoleChanged('admin'),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: _RoleButton(
+                                  label: 'Mahasiswa',
+                                  detail: 'Akses mahasiswa',
+                                  icon: Icons.school_rounded,
+                                  selected: role == 'mhs',
+                                  onTap: () => onRoleChanged('mhs'),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+                      ),
+              ),
+            ),
+            const _FieldLabel('Email Akun'),
+            TextField(
+              controller: emailController,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              autocorrect: false,
+              autofillHints: const [AutofillHints.email],
+              decoration: const InputDecoration(
+                hintText: 'nama@email.com',
+                prefixIcon: Icon(Icons.alternate_email_rounded),
+              ),
+            ),
+            const SizedBox(height: 14),
+            const _FieldLabel('Kata Sandi'),
+            _AuthPasswordField(
+              controller: passwordController,
+              registering: registering,
+              onSubmitted: (_) => onSubmit(),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              key: const ValueKey('auth-submit'),
+              onPressed: busy ? null : onSubmit,
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+                backgroundColor: _bluePrimary,
+                foregroundColor: Colors.white,
+                elevation: 3,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                textStyle: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
                 ),
               ),
-              child: !registering && role == 'mhs'
-                  ? Column(
-                      key: const ValueKey('social-sign-in'),
-                      children: [
-                        const _DividerLabel(),
-                        OutlinedButton(
-                          key: const ValueKey('sign-in-google'),
-                          onPressed: busy ? null : onGoogle,
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(50),
-                            foregroundColor: _navyDark,
-                            side: const BorderSide(color: _lineBorder),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
+              child: busy
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(registering ? 'Buat Akun Mahasiswa' : 'Masuk Portal'),
+            ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeInOutCubic,
+              alignment: Alignment.topCenter,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 240),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: SizeTransition(
+                    sizeFactor: animation,
+                    alignment: Alignment.topCenter,
+                    child: child,
+                  ),
+                ),
+                child: !registering && role == 'mhs'
+                    ? Column(
+                        key: const ValueKey('social-sign-in'),
+                        children: [
+                          const _DividerLabel(),
+                          OutlinedButton(
+                            key: const ValueKey('sign-in-google'),
+                            onPressed: busy ? null : onGoogle,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(50),
+                              foregroundColor: _navyDark,
+                              side: const BorderSide(color: _lineBorder),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  'G',
+                                  key: ValueKey('google-logo'),
+                                  style: TextStyle(
+                                    color: Color(0xFF4285F4),
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    'Lanjutkan dengan Google',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                'G',
-                                key: ValueKey('google-logo'),
-                                style: TextStyle(
-                                  color: Color(0xFF4285F4),
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w800,
-                                ),
+                          const SizedBox(height: 10),
+                          OutlinedButton(
+                            key: const ValueKey('sign-in-github'),
+                            onPressed: busy ? null : onGithub,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(50),
+                              foregroundColor: _navyDark,
+                              side: const BorderSide(color: _lineBorder),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
                               ),
-                              SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  'Lanjutkan dengan Google',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                GitHubLogoIcon(
+                                  key: ValueKey('github-logo'),
+                                  size: 20,
+                                  color: Color(0xFF24292F),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        OutlinedButton(
-                          key: const ValueKey('sign-in-github'),
-                          onPressed: busy ? null : onGithub,
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(50),
-                            foregroundColor: _navyDark,
-                            side: const BorderSide(color: _lineBorder),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
+                                SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    'Lanjutkan dengan GitHub',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              GitHubLogoIcon(
-                                key: ValueKey('github-logo'),
-                                size: 20,
-                                color: Color(0xFF24292F),
-                              ),
-                              SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  'Lanjutkan dengan GitHub',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                        ],
+                      )
+                    : const SizedBox(
+                        key: ValueKey('no-social-sign-in'),
+                        width: double.infinity,
+                      ),
+              ),
+            ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeInOutCubic,
+              alignment: Alignment.topCenter,
+              child: !registering
+                  ? Align(
+                      key: const ValueKey('password-reset-link'),
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: busy ? null : onPasswordReset,
+                        child: const Text('Lupa kata sandi?'),
+                      ),
                     )
                   : const SizedBox(
-                      key: ValueKey('no-social-sign-in'),
+                      key: ValueKey('no-password-reset-link'),
                       width: double.infinity,
                     ),
             ),
-          ),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 240),
-            curve: Curves.easeInOutCubic,
-            alignment: Alignment.topCenter,
-            child: !registering
-                ? Align(
-                    key: const ValueKey('password-reset-link'),
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: busy ? null : onPasswordReset,
-                      child: const Text('Lupa kata sandi?'),
-                    ),
-                  )
-                : const SizedBox(
-                    key: ValueKey('no-password-reset-link'),
-                    width: double.infinity,
-                  ),
-          ),
-          if (!registering) const SizedBox(height: 6),
-          Text(
-            registering
-                ? 'Pendaftaran membuat akun Mahasiswa. Akun Administrator hanya dibuat oleh administrator yang berwenang.'
-                : 'Gunakan akun kampus yang telah terdaftar. Tidak ada akun demo pada sistem ini.',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: _textMuted,
-              fontSize: 11,
-              height: 1.4,
+            if (!registering) const SizedBox(height: 6),
+            Text(
+              registering
+                  ? 'Pendaftaran membuat akun Mahasiswa. Akun Administrator hanya dibuat oleh administrator yang berwenang.'
+                  : 'Gunakan akun kampus yang telah terdaftar. Tidak ada akun demo pada sistem ini.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: _textMuted,
+                fontSize: 11,
+                height: 1.4,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
+    );
+  }
+}
+
+class _MorphingAuthEmblem extends StatefulWidget {
+  const _MorphingAuthEmblem({required this.registering});
+
+  final bool registering;
+
+  @override
+  State<_MorphingAuthEmblem> createState() => _MorphingAuthEmblemState();
+}
+
+class _MorphingAuthEmblemState extends State<_MorphingAuthEmblem>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _morph;
+  Timer? _pauseTimer;
+  bool? _reducedMotion;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1600),
+    );
+    _morph = TweenSequence<double>([
+      TweenSequenceItem(tween: ConstantTween(0.0), weight: 16),
+      TweenSequenceItem(
+        tween: Tween(
+          begin: 0.0,
+          end: 1.0,
+        ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+        weight: 24,
+      ),
+      TweenSequenceItem(tween: ConstantTween(1.0), weight: 14),
+      TweenSequenceItem(
+        tween: Tween(
+          begin: 1.0,
+          end: 0.0,
+        ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+        weight: 24,
+      ),
+      TweenSequenceItem(tween: ConstantTween(0.0), weight: 22),
+    ]).animate(_controller);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    if (_reducedMotion == reducedMotion) return;
+    _reducedMotion = reducedMotion;
+    _pauseTimer?.cancel();
+    if (reducedMotion) {
+      _controller.stop();
+      _controller.value = 0;
+    } else {
+      _animateNextCycle();
+    }
+  }
+
+  void _animateNextCycle() {
+    if (!mounted || _reducedMotion != false) return;
+    _controller.forward(from: 0).whenCompleteOrCancel(() {
+      if (!mounted || _reducedMotion != false) return;
+      _pauseTimer = Timer(const Duration(seconds: 5), _animateNextCycle);
+    });
+  }
+
+  @override
+  void dispose() {
+    _pauseTimer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 58,
+      height: 58,
+      child: AnimatedBuilder(
+        animation: _morph,
+        builder: (context, child) {
+          final amount = _morph.value;
+          final radius = BorderRadius.lerp(
+            BorderRadius.circular(17),
+            BorderRadius.circular(28),
+            amount,
+          )!;
+          return Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.identity()
+              ..setEntry(3, 2, .002)
+              ..rotateX(-.22 * amount)
+              ..rotateY(.34 * amount)
+              ..rotateZ(.035 * amount),
+            child: Transform.scale(
+              scale: 1 + .045 * amount,
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [_bluePrimary, _cyanGlow, _purpleAccent],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: radius,
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: .52),
+                    width: 1.2,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: _bluePrimary.withValues(alpha: .2 + amount * .15),
+                      blurRadius: 18 + amount * 8,
+                      offset: Offset(0, 5 + amount * 4),
+                    ),
+                  ],
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Positioned(
+                      top: 7,
+                      right: 7,
+                      child: Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withValues(
+                            alpha: .28 + amount * .3,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      widget.registering
+                          ? Icons.person_add_alt_1_rounded
+                          : Icons.lock_rounded,
+                      color: Colors.white,
+                      size: 26,
+                    ),
+                    Positioned(
+                      bottom: 7,
+                      left: 8,
+                      child: Container(
+                        width: 5,
+                        height: 5,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _AuthPasswordField extends StatefulWidget {
+  const _AuthPasswordField({
+    required this.controller,
+    required this.registering,
+    required this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+  final bool registering;
+  final ValueChanged<String> onSubmitted;
+
+  @override
+  State<_AuthPasswordField> createState() => _AuthPasswordFieldState();
+}
+
+class _AuthPasswordFieldState extends State<_AuthPasswordField> {
+  bool _obscureText = true;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: widget.controller,
+      obscureText: _obscureText,
+      textInputAction: TextInputAction.done,
+      autofillHints: [
+        widget.registering ? AutofillHints.newPassword : AutofillHints.password,
+      ],
+      decoration: InputDecoration(
+        hintText: widget.registering
+            ? 'Minimal 6 karakter'
+            : 'Masukkan kata sandi',
+        prefixIcon: const Icon(Icons.lock_outline_rounded),
+        suffixIcon: IconButton(
+          tooltip: _obscureText
+              ? 'Tampilkan kata sandi'
+              : 'Sembunyikan kata sandi',
+          onPressed: () => setState(() => _obscureText = !_obscureText),
+          icon: Icon(
+            _obscureText
+                ? Icons.visibility_outlined
+                : Icons.visibility_off_outlined,
+          ),
+        ),
+      ),
+      onSubmitted: widget.onSubmitted,
     );
   }
 }

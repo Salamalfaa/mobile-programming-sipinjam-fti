@@ -14,6 +14,13 @@ const _textMain = Color(0xFF0F172A);
 const _textMuted = Color(0xFF64748B);
 const _lineBorder = Color(0xFFE2E8F0);
 
+final _mixSurface = ContextToken<Color>(
+  (context) => Theme.of(context).colorScheme.surface,
+);
+final _mixOutline = ContextToken<Color>(
+  (context) => Theme.of(context).colorScheme.outlineVariant,
+);
+
 String _authError(Object error) {
   final rawMsg = error.toString().toLowerCase();
   if (rawMsg.contains('error sending confirmation email')) {

@@ -410,55 +410,84 @@ ThemeData _buildTheme({
 }) {
   final dark = brightness == Brightness.dark;
   final background = switch ((dark, backgroundChoice)) {
-    (true, 'Lavender') => const Color(0xFF171126),
-    (true, 'Forest') => const Color(0xFF0B1A16),
+    (true, 'Lavender') => const Color(0xFF181426),
+    (true, 'Forest') => const Color(0xFF0D1B17),
     (true, _) => const Color(0xFF0B1220),
-    (false, 'Lavender') => const Color(0xFFF5F3FF),
-    (false, 'Forest') => const Color(0xFFF0FDF4),
-    _ => const Color(0xFFF1F5F9),
+    (false, 'Lavender') => const Color(0xFFF6F4FF),
+    (false, 'Forest') => const Color(0xFFF2FBF6),
+    _ => const Color(0xFFF3F7FC),
   };
+  final colorScheme = ColorScheme.fromSeed(
+    seedColor: seed,
+    brightness: brightness,
+    surface: dark ? const Color(0xFF111827) : Colors.white,
+  );
+  final buttonShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(14),
+  );
   return ThemeData(
     useMaterial3: true,
     brightness: brightness,
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: seed,
-      brightness: brightness,
-      surface: dark ? const Color(0xFF111827) : const Color(0xFFF8FAFC),
-    ),
+    colorScheme: colorScheme,
     scaffoldBackgroundColor: background,
     fontFamily: fontFamily == null
         ? null
         : GoogleFonts.getFont(fontFamily).fontFamily,
     visualDensity: VisualDensity.standard,
-    dividerColor: dark ? const Color(0xFF273449) : _lineBorder,
+    dividerColor: dark ? const Color(0xFF2A374A) : const Color(0xFFE4EAF2),
     cardTheme: CardThemeData(
-      color: dark ? const Color(0xFF111827) : Colors.white,
+      color: colorScheme.surface,
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: dark ? const Color(0xFF273449) : _lineBorder),
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(
+          color: dark ? const Color(0xFF2A374A) : const Color(0xFFE4EAF2),
+        ),
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(0, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        shape: buttonShape,
+        textStyle: const TextStyle(fontWeight: FontWeight.w700),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 46),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        shape: buttonShape,
+        side: BorderSide(color: colorScheme.outlineVariant),
+        textStyle: const TextStyle(fontWeight: FontWeight.w700),
+      ),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        minimumSize: const Size(0, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        shape: buttonShape,
+        textStyle: const TextStyle(fontWeight: FontWeight.w700),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: dark ? const Color(0xFF1F2937) : Colors.white,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      fillColor: dark ? const Color(0xFF172235) : Colors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(
-          color: dark ? const Color(0xFF374151) : _lineBorder,
-        ),
+        borderRadius: BorderRadius.circular(15),
+        borderSide: BorderSide(color: colorScheme.outlineVariant),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(15),
         borderSide: BorderSide(
-          color: dark ? const Color(0xFF374151) : _lineBorder,
+          color: dark ? const Color(0xFF344258) : const Color(0xFFE2E8F0),
         ),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: seed, width: 2),
+        borderRadius: BorderRadius.circular(15),
+        borderSide: BorderSide(color: colorScheme.primary, width: 1.8),
       ),
     ),
     snackBarTheme: SnackBarThemeData(

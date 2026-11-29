@@ -1,16 +1,82 @@
 part of '../main.dart';
 
-class _StudentsPage extends StatelessWidget {
+class _StudentsPage extends StatefulWidget {
   const _StudentsPage({
-    super.key,
     required this.backend,
     required this.roleFilter,
+    required this.active,
     this.onManageOptions,
   });
 
   final AccountBackend backend;
   final String roleFilter;
+  final bool active;
   final VoidCallback? onManageOptions;
+
+  @override
+  State<_StudentsPage> createState() => _StudentsPageState();
+}
+
+class _StudentsPageState extends State<_StudentsPage> {
+  StreamSubscription<List<LocalAccount>>? _subscription;
+  List<LocalAccount> _accounts = [];
+  Object? _error;
+  bool _loading = true;
+
+  AccountBackend get backend => widget.backend;
+  String get roleFilter => widget.roleFilter;
+  VoidCallback? get onManageOptions => widget.onManageOptions;
+
+  @override
+  void initState() {
+    super.initState();
+    _watchProfiles();
+    if (!widget.active) _subscription?.pause();
+  }
+
+  @override
+  void didUpdateWidget(covariant _StudentsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.backend != widget.backend) {
+      _subscription?.cancel();
+      _loading = true;
+      _error = null;
+      _watchProfiles();
+    } else if (oldWidget.active != widget.active) {
+      if (widget.active) {
+        _subscription?.resume();
+      } else {
+        _subscription?.pause();
+      }
+    }
+  }
+
+  void _watchProfiles() {
+    _subscription = widget.backend.watchProfiles().listen(
+      (accounts) {
+        if (!mounted) return;
+        setState(() {
+          _accounts = accounts;
+          _error = null;
+          _loading = false;
+        });
+      },
+      onError: (Object error) {
+        if (!mounted) return;
+        setState(() {
+          _error = error;
+          _loading = false;
+        });
+      },
+    );
+    if (!widget.active) _subscription?.pause();
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
 
   Future<void> _showStudentProfile(
     BuildContext context,
@@ -612,43 +678,43 @@ class _StudentsPage extends StatelessWidget {
             ],
           ),
         ),
-        StreamBuilder<List<LocalAccount>>(
-          stream: backend.watchProfiles(),
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return _StatusStrip(
-                title: 'Daftar akun gagal dimuat',
-                detail: _authError(snapshot.error!),
-              );
-            }
-            if (!snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final accounts = snapshot.data!
-                .where((account) => account.role == roleFilter)
-                .toList();
-            if (accounts.isEmpty) {
-              return const _StatusStrip(
-                title: 'Belum ada akun pada kategori ini',
-                detail: 'Akun yang sesuai akan muncul di daftar ini.',
-              );
-            }
-            return Column(
-              children: [
-                for (final account in accounts) _accountCard(context, account),
-              ],
-            );
-          },
-        ),
+        _buildAccountList(context),
+      ],
+    );
+  }
+
+  Widget _buildAccountList(BuildContext context) {
+    if (_error != null) {
+      return _StatusStrip(
+        title: 'Daftar akun gagal dimuat',
+        detail: _authError(_error!),
+      );
+    }
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final accounts = _accounts
+        .where((account) => account.role == roleFilter)
+        .toList();
+    if (accounts.isEmpty) {
+      return const _StatusStrip(
+        title: 'Belum ada akun pada kategori ini',
+        detail: 'Akun yang sesuai akan muncul di daftar ini.',
+      );
+    }
+    return Column(
+      children: [
+        for (final account in accounts) _accountCard(context, account),
       ],
     );
   }
 }
 
 class _AccountsPage extends StatefulWidget {
-  const _AccountsPage({required this.backend});
+  const _AccountsPage({required this.backend, required this.active});
 
   final AccountBackend backend;
+  final bool active;
 
   @override
   State<_AccountsPage> createState() => _AccountsPageState();
@@ -739,14 +805,11 @@ class _AccountsPageState extends State<_AccountsPage> {
           },
         ),
         Expanded(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            child: _StudentsPage(
-              key: ValueKey(_role),
-              backend: widget.backend,
-              roleFilter: _role,
-              onManageOptions: _manageProfileOptions,
-            ),
+          child: _StudentsPage(
+            backend: widget.backend,
+            roleFilter: _role,
+            active: widget.active,
+            onManageOptions: _manageProfileOptions,
           ),
         ),
       ],

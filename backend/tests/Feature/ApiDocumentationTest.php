@@ -71,6 +71,35 @@ class ApiDocumentationTest extends TestCase
         $this->assertArrayHasKey('/v1/audit-logs', $specification['paths']);
         $this->assertArrayHasKey('/v1/inventory', $specification['paths']);
         $this->assertArrayHasKey('/v1/loans', $specification['paths']);
+        $inventoryInput = $specification['components']['schemas']['InventoryInput'];
+        $this->assertContains('condition_status', $inventoryInput['required']);
+        $this->assertSame(
+            ['baik', 'perlu_diperiksa', 'perlu_perbaikan'],
+            $inventoryInput['properties']['condition_status']['enum'],
+        );
+        $loanInput = $specification['components']['schemas']['LoanRequest'];
+        $this->assertContains('use_date', $loanInput['required']);
+        $this->assertContains('return_date', $loanInput['required']);
+        $this->assertSame('date', $loanInput['properties']['use_date']['format']);
+        $this->assertSame('date', $loanInput['properties']['return_date']['format']);
+        $returnInspection = $specification['components']['schemas']['LoanReturnInspection'];
+        $this->assertContains('condition_status', $returnInspection['required']);
+        $this->assertSame(
+            ['baik', 'perlu_diperiksa', 'perlu_perbaikan'],
+            $returnInspection['properties']['condition_status']['enum'],
+        );
+        $this->assertSame(
+            '#/components/requestBodies/LoanReturnInspection',
+            $specification['paths']['/v1/loans/{id}/returned']['patch']['requestBody']['$ref'],
+        );
+        $this->assertSame(
+            1000,
+            $returnInspection['properties']['inspection_note']['maxLength'],
+        );
+        $this->assertSame(
+            '#/components/requestBodies/LoanReturnInspection',
+            $specification['paths']['/v1/loans/{id}/returned']['patch']['requestBody']['$ref'],
+        );
 
         $documentedOperations = collect($specification['paths'])
             ->sum(fn (array $path): int => count(array_intersect_key(

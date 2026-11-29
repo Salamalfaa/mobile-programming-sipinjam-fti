@@ -1,6 +1,17 @@
 part of '../main.dart';
 
-class _AdminInventoryPage extends StatelessWidget {
+const _inventoryCategorySuggestions = [
+  'Elektronik',
+  'Komputer',
+  'Laboratorium',
+  'Audio Visual',
+  'Peralatan',
+  'Kabel & Aksesori',
+  'Furniture',
+  'Lainnya',
+];
+
+class _AdminInventoryPage extends StatefulWidget {
   const _AdminInventoryPage({
     required this.items,
     required this.error,
@@ -16,6 +27,47 @@ class _AdminInventoryPage extends StatelessWidget {
   final Future<void> Function(InventoryRecord) onSaveItem;
   final Future<void> Function(InventoryRecord) onDeleteItem;
   final Future<void> Function(InventoryRecord) onShowQr;
+
+  @override
+  State<_AdminInventoryPage> createState() => _AdminInventoryPageState();
+}
+
+class _AdminInventoryPageState extends State<_AdminInventoryPage> {
+  final _searchController = TextEditingController();
+  String _query = '';
+  String _category = 'Semua kategori';
+  String _condition = 'Semua kondisi';
+
+  @override
+  void didUpdateWidget(covariant _AdminInventoryPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_category != 'Semua kategori' &&
+        !widget.items.any((item) => item.category == _category)) {
+      _category = 'Semua kategori';
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<InventoryRecord> get _filteredItems {
+    final normalizedQuery = _query.trim().toLowerCase();
+    return widget.items.where((item) {
+      final matchesQuery =
+          normalizedQuery.isEmpty ||
+          item.name.toLowerCase().contains(normalizedQuery) ||
+          item.code.toLowerCase().contains(normalizedQuery) ||
+          item.category.toLowerCase().contains(normalizedQuery);
+      final matchesCategory =
+          _category == 'Semua kategori' || item.category == _category;
+      final matchesCondition =
+          _condition == 'Semua kondisi' || item.conditionStatus == _condition;
+      return matchesQuery && matchesCategory && matchesCondition;
+    }).toList();
+  }
 
   Future<void> _confirmDeactivation(
     BuildContext context,
@@ -150,7 +202,7 @@ class _AdminInventoryPage extends StatelessWidget {
         );
       },
     );
-    if (confirmed == true) await onDeleteItem(item);
+    if (confirmed == true) await widget.onDeleteItem(item);
   }
 
   Future<void> _showItemDialog(
@@ -172,6 +224,7 @@ class _AdminInventoryPage extends StatelessWidget {
     var saving = false;
     var pickingImage = false;
     var removeImage = false;
+    var conditionStatus = item?.conditionStatus ?? 'baik';
 
     try {
       await showDialog<void>(
@@ -270,13 +323,13 @@ class _AdminInventoryPage extends StatelessWidget {
                 try {
                   var finalImageUrl = removeImage ? '' : imageUrl;
                   if (imageBytes != null) {
-                    uploadedUrl = await backend.uploadInventoryImage(
+                    uploadedUrl = await widget.backend.uploadInventoryImage(
                       imageBytes!,
                       contentType: imageContentType,
                     );
                     finalImageUrl = uploadedUrl;
                   }
-                  await onSaveItem(
+                  await widget.onSaveItem(
                     InventoryRecord(
                       id: item?.id ?? '',
                       emoji: emojiCtrl.text.trim().isEmpty
@@ -287,6 +340,7 @@ class _AdminInventoryPage extends StatelessWidget {
                       category: categoryCtrl.text.trim().isEmpty
                           ? 'Umum'
                           : categoryCtrl.text.trim(),
+                      conditionStatus: conditionStatus,
                       total: total,
                       available: item?.available ?? total,
                       durationMinutes: duration,
@@ -298,7 +352,7 @@ class _AdminInventoryPage extends StatelessWidget {
                   if (item?.imageUrl.isNotEmpty == true &&
                       item!.imageUrl != finalImageUrl) {
                     try {
-                      await backend.deleteInventoryImage(item.imageUrl);
+                      await widget.backend.deleteInventoryImage(item.imageUrl);
                     } catch (error) {
                       if (ctx.mounted) {
                         _showSnackBar(
@@ -313,7 +367,7 @@ class _AdminInventoryPage extends StatelessWidget {
                 } catch (error) {
                   if (uploadedUrl != null) {
                     try {
-                      await backend.deleteInventoryImage(uploadedUrl);
+                      await widget.backend.deleteInventoryImage(uploadedUrl);
                     } catch (cleanupError) {
                       if (ctx.mounted) {
                         _showSnackBar(
@@ -680,15 +734,81 @@ class _AdminInventoryPage extends StatelessWidget {
                                       ),
                                       labeledField(
                                         label: 'Kategori',
-                                        field: TextField(
-                                          controller: categoryCtrl,
-                                          enabled: !saving,
+                                        helper: 'Pilih kategori yang disarankan atau ketik kategori baru.',
+                                        field: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            TextField(
+                                              controller: categoryCtrl,
+                                              enabled: !saving,
+                                              decoration: const InputDecoration(
+                                                hintText: 'Contoh: Elektronik',
+                                                prefixIcon: Icon(
+                                                  Icons.category_outlined,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 8),
+                                            Wrap(
+                                              spacing: 6,
+                                              runSpacing: 4,
+                                              children: [
+                                                for (final suggestion
+                                                    in _inventoryCategorySuggestions)
+                                                  ActionChip(
+                                                    label: Text(suggestion),
+                                                    visualDensity:
+                                                        VisualDensity.compact,
+                                                    onPressed: saving
+                                                        ? null
+                                                        : () => setDialogState(
+                                                            () =>
+                                                                categoryCtrl
+                                                                        .text =
+                                                                    suggestion,
+                                                          ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      labeledField(
+                                        label: 'Kondisi barang',
+                                        helper: 'Status kondisi juga terlihat pada daftar inventaris mahasiswa.',
+                                        field: DropdownButtonFormField<String>(
+                                          key: const ValueKey(
+                                            'inventory-condition',
+                                          ),
+                                          initialValue: conditionStatus,
                                           decoration: const InputDecoration(
-                                            hintText: 'Contoh: Elektronik',
                                             prefixIcon: Icon(
-                                              Icons.category_outlined,
+                                              Icons.health_and_safety_outlined,
                                             ),
                                           ),
+                                          items: [
+                                            for (final status
+                                                in inventoryConditionStatuses)
+                                              DropdownMenuItem(
+                                                value: status,
+                                                child: Text(
+                                                  inventoryConditionLabel(
+                                                    status,
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
+                                          onChanged: saving
+                                              ? null
+                                              : (value) {
+                                                  if (value != null) {
+                                                    setDialogState(
+                                                      () => conditionStatus =
+                                                          value,
+                                                    );
+                                                  }
+                                                },
                                         ),
                                       ),
                                       labeledField(
@@ -819,6 +939,8 @@ class _AdminInventoryPage extends StatelessWidget {
         },
       );
     } finally {
+      // Keep controllers alive until the dialog's reverse transition finishes.
+      await Future<void>.delayed(const Duration(milliseconds: 220));
       emojiCtrl.dispose();
       nameCtrl.dispose();
       codeCtrl.dispose();
@@ -832,13 +954,24 @@ class _AdminInventoryPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final visibleItems = _filteredItems;
+    final categories =
+        widget.items.map((item) => item.category).toSet().toList()..sort();
+    final totalUnits = widget.items.fold<int>(
+      0,
+      (total, item) => total + item.total,
+    );
+    final availableUnits = widget.items.fold<int>(
+      0,
+      (total, item) => total + item.available,
+    );
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
         _PageTitle(
           title: 'Kelola Inventaris FTI',
           subtitle:
-              'Atur kuota, durasi, kode barcode, dan catatan pengembalian.',
+              'Kelola kategori, kondisi, foto, stok, dan informasi peminjaman.',
           trailing: ElevatedButton.icon(
             onPressed: () => _showItemDialog(context),
             icon: const Icon(Icons.add, size: 18),
@@ -852,18 +985,136 @@ class _AdminInventoryPage extends StatelessWidget {
             ),
           ),
         ),
-        if (error != null)
-          _StatusStrip(title: 'Inventaris gagal dimuat', detail: error!),
+        if (widget.error != null)
+          _StatusStrip(title: 'Inventaris gagal dimuat', detail: widget.error!),
         const SizedBox(height: 10),
-        if (items.isEmpty && error == null)
+        if (widget.items.isNotEmpty) ...[
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              _InventorySummary(
+                label: 'Jenis barang',
+                value: '${widget.items.length}',
+                icon: Icons.category_outlined,
+              ),
+              _InventorySummary(
+                label: 'Jumlah unit',
+                value: '$totalUnits',
+                icon: Icons.inventory_2_outlined,
+              ),
+              _InventorySummary(
+                label: 'Unit tersedia',
+                value: '$availableUnits',
+                icon: Icons.check_circle_outline_rounded,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            key: const ValueKey('admin-inventory-search'),
+            controller: _searchController,
+            onChanged: (value) => setState(() => _query = value),
+            decoration: InputDecoration(
+              hintText: 'Cari nama, kode, atau kategori...',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Hapus pencarian inventaris',
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _query = '');
+                      },
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              SizedBox(
+                width: 220,
+                child: DropdownButtonFormField<String>(
+                  key: const ValueKey('admin-inventory-category-filter'),
+                  isExpanded: true,
+                  initialValue: _category,
+                  decoration: const InputDecoration(
+                    labelText: 'Kategori',
+                    prefixIcon: Icon(Icons.category_outlined),
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                  ),
+                  items: [
+                    const DropdownMenuItem(
+                      value: 'Semua kategori',
+                      child: Text('Semua kategori'),
+                    ),
+                    for (final category in categories)
+                      DropdownMenuItem(
+                        value: category,
+                        child: Text(
+                          category,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (value) =>
+                      setState(() => _category = value ?? 'Semua kategori'),
+                ),
+              ),
+              SizedBox(
+                width: 220,
+                child: DropdownButtonFormField<String>(
+                  key: const ValueKey('admin-inventory-condition-filter'),
+                  isExpanded: true,
+                  initialValue: _condition,
+                  decoration: const InputDecoration(
+                    labelText: 'Kondisi',
+                    prefixIcon: Icon(Icons.health_and_safety_outlined),
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                  ),
+                  items: [
+                    const DropdownMenuItem(
+                      value: 'Semua kondisi',
+                      child: Text('Semua kondisi'),
+                    ),
+                    for (final status in inventoryConditionStatuses)
+                      DropdownMenuItem(
+                        value: status,
+                        child: Text(inventoryConditionLabel(status)),
+                      ),
+                  ],
+                  onChanged: (value) =>
+                      setState(() => _condition = value ?? 'Semua kondisi'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (widget.items.isEmpty && widget.error == null)
           const _StatusStrip(
             title: 'Inventaris masih kosong',
             detail: 'Tambahkan inventaris untuk mulai menerima peminjaman.',
           ),
-        if (items.isNotEmpty)
+        if (widget.items.isNotEmpty && visibleItems.isEmpty)
+          const _StatusStrip(
+            title: 'Tidak ada barang yang cocok',
+            detail: 'Coba ubah kata pencarian, kategori, atau kondisi.',
+          ),
+        if (visibleItems.isNotEmpty)
           _inventoryGrid(
             context,
-            items,
+            visibleItems,
             (item) => _InventoryTile(
               emoji: item.emoji,
               imageUrl: item.imageUrl,
@@ -871,15 +1122,56 @@ class _AdminInventoryPage extends StatelessWidget {
               code: item.code,
               availability: '${item.available} dari ${item.total} tersedia',
               category: item.category,
+              conditionStatus: item.conditionStatus,
               durationMinutes: item.durationMinutes,
               available: item.available,
               total: item.total,
               onEdit: () => _showItemDialog(context, item: item),
               onDelete: () => _confirmDeactivation(context, item),
-              onQr: () => onShowQr(item),
+              onQr: () => widget.onShowQr(item),
             ),
           ),
       ],
+    );
+  }
+}
+
+class _InventorySummary extends StatelessWidget {
+  const _InventorySummary({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: .6)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 18, color: colors.primary),
+          const SizedBox(width: 8),
+          Text(
+            '$value $label',
+            style: TextStyle(
+              color: colors.onSurface,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

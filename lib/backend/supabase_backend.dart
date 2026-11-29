@@ -7,6 +7,22 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _passwordRecoveryRequestedAtKey = 'auth.passwordRecoveryRequestedAt';
+const inventoryConditionStatuses = [
+  'baik',
+  'perlu_diperiksa',
+  'perlu_perbaikan',
+];
+
+String inventoryConditionLabel(String status) => switch (status) {
+  'perlu_diperiksa' => 'Perlu diperiksa',
+  'perlu_perbaikan' => 'Perlu perbaikan',
+  _ => 'Baik',
+};
+
+String _dateOnly(DateTime value) =>
+    '${value.year.toString().padLeft(4, '0')}-'
+    '${value.month.toString().padLeft(2, '0')}-'
+    '${value.day.toString().padLeft(2, '0')}';
 
 class InventoryRecord {
   const InventoryRecord({
@@ -15,6 +31,7 @@ class InventoryRecord {
     required this.name,
     required this.code,
     required this.category,
+    this.conditionStatus = 'baik',
     required this.total,
     required this.available,
     required this.durationMinutes,
@@ -28,6 +45,7 @@ class InventoryRecord {
   final String name;
   final String code;
   final String category;
+  final String conditionStatus;
   final int total;
   final int available;
   final int durationMinutes;
@@ -42,6 +60,7 @@ class InventoryRecord {
       name: data['name'] as String? ?? '',
       code: data['code'] as String? ?? '',
       category: data['category'] as String? ?? 'Umum',
+      conditionStatus: data['condition_status'] as String? ?? 'baik',
       total: (data['total'] as num?)?.toInt() ?? 0,
       available: (data['available'] as num?)?.toInt() ?? 0,
       durationMinutes: (data['duration_minutes'] as num?)?.toInt() ?? 60,
@@ -66,6 +85,10 @@ class LoanRecord {
     required this.dueAt,
     required this.createdAt,
     required this.returnedAt,
+    this.requestedUseDate,
+    this.requestedReturnDate,
+    this.returnedConditionStatus,
+    this.returnInspectionNote = '',
     required this.status,
     required this.note,
   });
@@ -82,6 +105,10 @@ class LoanRecord {
   final DateTime? dueAt;
   final DateTime? createdAt;
   final DateTime? returnedAt;
+  final DateTime? requestedUseDate;
+  final DateTime? requestedReturnDate;
+  final String? returnedConditionStatus;
+  final String returnInspectionNote;
   final String status;
   final String note;
 
@@ -101,6 +128,10 @@ class LoanRecord {
       dueAt: dateOf(data['due_at']),
       createdAt: dateOf(data['created_at']),
       returnedAt: dateOf(data['returned_at']),
+      requestedUseDate: dateOf(data['requested_use_date']),
+      requestedReturnDate: dateOf(data['requested_return_date']),
+      returnedConditionStatus: data['returned_condition_status'] as String?,
+      returnInspectionNote: data['return_inspection_note'] as String? ?? '',
       status: data['status'] as String? ?? 'active',
       note: data['note'] as String? ?? '',
     );
@@ -243,9 +274,18 @@ abstract interface class AccountBackend {
   });
   Future<void> deleteInventoryImage(String imageUrl);
   Future<String> getInventoryQrToken(String itemId);
-  Future<void> requestLoan(InventoryRecord item, String qrToken);
+  Future<void> requestLoan(
+    InventoryRecord item,
+    String qrToken, {
+    required DateTime useDate,
+    required DateTime returnDate,
+  });
   Stream<List<LoanRecord>> watchLoans(LocalAccount account);
-  Future<void> markLoanReturned(String loanId);
+  Future<void> markLoanReturned(
+    String loanId, {
+    required String conditionStatus,
+    required String inspectionNote,
+  });
   Future<void> deleteLoanRecord(String loanId);
   Future<void> updateLoanNote(String loanId, String note);
   Future<String> approveLoan(String loanId);
@@ -698,6 +738,7 @@ class SupabaseAccountBackend implements AccountBackend {
         'p_name': item.name,
         'p_code': item.code,
         'p_category': item.category,
+        'p_condition_status': item.conditionStatus,
         'p_total': item.total,
         'p_duration_minutes': item.durationMinutes,
         'p_return_note': item.returnNote,
@@ -716,6 +757,7 @@ class SupabaseAccountBackend implements AccountBackend {
         'p_name': item.name,
         'p_code': item.code,
         'p_category': item.category,
+        'p_condition_status': item.conditionStatus,
         'p_total': item.total,
         'p_duration_minutes': item.durationMinutes,
         'p_return_note': item.returnNote,
@@ -793,10 +835,20 @@ class SupabaseAccountBackend implements AccountBackend {
   }
 
   @override
-  Future<void> requestLoan(InventoryRecord item, String qrToken) async {
+  Future<void> requestLoan(
+    InventoryRecord item,
+    String qrToken, {
+    required DateTime useDate,
+    required DateTime returnDate,
+  }) async {
     await _client.rpc(
       'request_loan',
-      params: {'p_item_id': item.id, 'p_qr_token': qrToken},
+      params: {
+        'p_item_id': item.id,
+        'p_qr_token': qrToken,
+        'p_use_date': _dateOnly(useDate),
+        'p_return_date': _dateOnly(returnDate),
+      },
     );
   }
 
@@ -816,8 +868,19 @@ class SupabaseAccountBackend implements AccountBackend {
   }
 
   @override
-  Future<void> markLoanReturned(String loanId) async {
-    await _client.rpc('mark_loan_returned', params: {'p_loan_id': loanId});
+  Future<void> markLoanReturned(
+    String loanId, {
+    required String conditionStatus,
+    required String inspectionNote,
+  }) async {
+    await _client.rpc(
+      'mark_loan_returned',
+      params: {
+        'p_loan_id': loanId,
+        'p_condition_status': conditionStatus,
+        'p_inspection_note': inspectionNote,
+      },
+    );
   }
 
   @override
@@ -1081,9 +1144,36 @@ class SupabaseAccountBackend implements AccountBackend {
   }
 }
 
-const _configuredLaravelApiBaseUrl = String.fromEnvironment(
-  'LARAVEL_API_URL',
-);
+const _configuredLaravelApiBaseUrl = String.fromEnvironment('LARAVEL_API_URL');
+
+String? validateLaravelApiBaseUrl(String value, {required bool requireHttps}) {
+  final uri = Uri.tryParse(value);
+  if (uri == null ||
+      !uri.hasAuthority ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty ||
+      uri.hasQuery ||
+      uri.hasFragment) {
+    return 'URL Laravel API tidak valid. Gunakan URL dasar seperti '
+        'https://api.domain-anda.id/api/v1.';
+  }
+  if (requireHttps && uri.scheme != 'https') {
+    return 'Build rilis Android hanya mendukung Laravel API melalui HTTPS. '
+        'Gunakan --dart-define=LARAVEL_API_URL=https://domain-anda/api/v1.';
+  }
+  if (!const ['http', 'https'].contains(uri.scheme)) {
+    return 'URL Laravel API harus menggunakan HTTP atau HTTPS.';
+  }
+  final pathSegments = uri.pathSegments
+      .where((segment) => segment.isNotEmpty)
+      .toList(growable: false);
+  if (pathSegments.length < 2 ||
+      pathSegments[pathSegments.length - 2] != 'api' ||
+      pathSegments.last != 'v1') {
+    return 'URL Laravel API harus diakhiri dengan /api/v1.';
+  }
+  return null;
+}
 
 String get laravelApiBaseUrl {
   if (_configuredLaravelApiBaseUrl.isNotEmpty) {
@@ -1143,10 +1233,10 @@ class LaravelApiClient {
       final request = http.Request(method, _baseUri.resolve(path))
         ..headers.addAll(headers);
       if (body != null) request.body = jsonEncode(body);
-      final streamed = await _client
+      response = await _client
           .send(request)
+          .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 20));
-      response = await http.Response.fromStream(streamed);
     } on TimeoutException {
       throw StateError('Koneksi ke Laravel API melewati batas waktu.');
     } on http.ClientException catch (error) {
@@ -1208,9 +1298,19 @@ class LaravelAccountBackend implements AccountBackend {
   late final LaravelApiClient _api;
 
   Stream<T> _poll<T>(Future<T> Function() load) async* {
+    const pollInterval = Duration(seconds: 5);
+    var retryDelay = pollInterval;
     while (true) {
-      yield await load();
-      await Future<void>.delayed(const Duration(seconds: 5));
+      try {
+        yield await load();
+        retryDelay = pollInterval;
+      } catch (error, stackTrace) {
+        yield* Stream<T>.error(error, stackTrace);
+        retryDelay = Duration(
+          seconds: retryDelay.inSeconds >= 30 ? 60 : retryDelay.inSeconds * 2,
+        );
+      }
+      await Future<void>.delayed(retryDelay);
     }
   }
 
@@ -1239,8 +1339,7 @@ class LaravelAccountBackend implements AccountBackend {
     String password,
     String role,
   ) async {
-    await _identity.signIn(email, password, role);
-    return (await currentAccount())!;
+    return _identity.signIn(email, password, role);
   }
 
   @override
@@ -1249,27 +1348,14 @@ class LaravelAccountBackend implements AccountBackend {
     String password,
     String name,
   ) async {
-    await _identity.registerStudent(email, password, name);
-    final account = await currentAccount();
-    if (account == null) {
-      throw const RegistrationRequiresVerification(
-        'Akun berhasil dibuat. Periksa email untuk verifikasi, lalu login.',
-      );
-    }
-    return account;
+    return _identity.registerStudent(email, password, name);
   }
 
   @override
-  Future<LocalAccount?> signInWithGithub() async {
-    await _identity.signInWithGithub();
-    return currentAccount();
-  }
+  Future<LocalAccount?> signInWithGithub() => _identity.signInWithGithub();
 
   @override
-  Future<LocalAccount?> signInWithGoogle() async {
-    await _identity.signInWithGoogle();
-    return currentAccount();
-  }
+  Future<LocalAccount?> signInWithGoogle() => _identity.signInWithGoogle();
 
   @override
   Future<void> sendPasswordReset(String email) =>
@@ -1395,6 +1481,7 @@ class LaravelAccountBackend implements AccountBackend {
     'name': item.name,
     'code': item.code,
     'category': item.category,
+    'condition_status': item.conditionStatus,
     'total': item.total,
     'duration_minutes': item.durationMinutes,
     'return_note': item.returnNote,
@@ -1431,8 +1518,18 @@ class LaravelAccountBackend implements AccountBackend {
       await _api.get('inventory/$itemId/qr') as String;
 
   @override
-  Future<void> requestLoan(InventoryRecord item, String qrToken) async {
-    await _api.post('loans', {'item_id': item.id, 'qr_token': qrToken});
+  Future<void> requestLoan(
+    InventoryRecord item,
+    String qrToken, {
+    required DateTime useDate,
+    required DateTime returnDate,
+  }) async {
+    await _api.post('loans', {
+      'item_id': item.id,
+      'qr_token': qrToken,
+      'use_date': _dateOnly(useDate),
+      'return_date': _dateOnly(returnDate),
+    });
   }
 
   @override
@@ -1447,8 +1544,15 @@ class LaravelAccountBackend implements AccountBackend {
   });
 
   @override
-  Future<void> markLoanReturned(String loanId) async {
-    await _api.patch('loans/$loanId/returned');
+  Future<void> markLoanReturned(
+    String loanId, {
+    required String conditionStatus,
+    required String inspectionNote,
+  }) async {
+    await _api.patch('loans/$loanId/returned', {
+      'condition_status': conditionStatus,
+      'inspection_note': inspectionNote,
+    });
   }
 
   @override

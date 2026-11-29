@@ -4,11 +4,13 @@ import 'dart:ui' show FontFeature, ImageByteFormat, ImageFilter;
 
 import 'package:app_links/app_links.dart';
 import 'package:file_saver/file_saver.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kDebugMode, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:mix/mix.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,7 +29,17 @@ part 'src/student_loans.dart';
 part 'src/accounts.dart';
 part 'src/profile.dart';
 
-const _appVersion = '1.0.0';
+const _appVersion = '1.0.5';
+
+bool get usesLaravelApiForCurrentPlatform =>
+    kIsWeb || defaultTargetPlatform != TargetPlatform.android;
+
+AccountBackend createDefaultAccountBackend({SupabaseClient? supabaseClient}) {
+  if (!usesLaravelApiForCurrentPlatform) {
+    return SupabaseAccountBackend(client: supabaseClient);
+  }
+  return LaravelAccountBackend();
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -40,10 +52,16 @@ Future<void> main() async {
     'SUPABASE_PUBLISHABLE_KEY',
     defaultValue: 'sb_publishable_OnB4GI20L4Qkhy4IYXPpbQ_Yrme7_FE',
   );
-  if (laravelApiBaseUrl.isEmpty) {
+  final apiConfigurationError = usesLaravelApiForCurrentPlatform
+      ? validateLaravelApiBaseUrl(laravelApiBaseUrl, requireHttps: !kDebugMode)
+      : null;
+  if (usesLaravelApiForCurrentPlatform && laravelApiBaseUrl.isEmpty) {
     startupError =
-        'URL Laravel API belum tersedia. Untuk build rilis, jalankan aplikasi '
-        'dengan --dart-define=LARAVEL_API_URL=https://alamat-api-anda/api/v1.';
+        'URL Laravel API desktop belum tersedia. Jalankan aplikasi '
+        'dengan --dart-define=LARAVEL_API_URL=https://alamat-api-anda/api/v1. '
+        'Aplikasi Android menggunakan Supabase secara langsung.';
+  } else if (apiConfigurationError != null) {
+    startupError = apiConfigurationError;
   } else if (supabaseUrl.isEmpty || supabasePublishableKey.isEmpty) {
     startupError =
         'Konfigurasi Supabase belum tersedia. Jalankan aplikasi dengan '

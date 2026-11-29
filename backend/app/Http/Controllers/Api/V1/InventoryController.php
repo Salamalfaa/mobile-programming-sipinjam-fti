@@ -26,6 +26,7 @@ class InventoryController extends Controller
             'name' => ['required', 'string', 'max:180'],
             'code' => ['required', 'string', 'max:80', Rule::unique('inventory_items', 'code')->ignore($id)],
             'category' => ['nullable', 'string', 'max:100'],
+            'condition_status' => ['required', 'string', Rule::in(['baik', 'perlu_diperiksa', 'perlu_perbaikan'])],
             'total' => ['required', 'integer', 'min:1', 'max:100000'],
             'duration_minutes' => ['required', 'integer', 'between:5,1440'],
             'return_note' => ['nullable', 'string', 'max:1000'],
@@ -35,6 +36,7 @@ class InventoryController extends Controller
         $values['code'] = trim($values['code']);
         abort_if($values['name'] === '' || $values['code'] === '', 422, 'Nama dan kode barang wajib diisi.');
         $values['category'] = trim($values['category'] ?? '') ?: 'Umum';
+        $values['condition_status'] = $values['condition_status'] ?? 'baik';
         $values['emoji'] = trim($values['emoji'] ?? '') ?: '📦';
         $values['return_note'] = $values['return_note'] ?? '';
         $values['image_url'] = trim($values['image_url'] ?? '');

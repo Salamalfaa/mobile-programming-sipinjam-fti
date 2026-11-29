@@ -38,4 +38,19 @@ class ExampleTest extends TestCase
                 'message' => 'PostgreSQL database connection is required.',
             ]);
     }
+
+    public function test_local_health_check_rejects_sqlite_database(): void
+    {
+        config([
+            'app.env' => 'local',
+            'database.default' => 'sqlite',
+        ]);
+
+        $this->getJson('/api/health')
+            ->assertServiceUnavailable()
+            ->assertJson([
+                'status' => 'error',
+                'message' => 'PostgreSQL database connection is required.',
+            ]);
+    }
 }

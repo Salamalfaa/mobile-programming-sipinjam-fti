@@ -657,6 +657,9 @@
         "tags": ["Peminjaman"],
         "operationId": "markLoanReturned",
         "summary": "Catat barang telah dikembalikan (admin)",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/LoanReturnInspection"
+        },
         "responses": {
           "200": {
             "$ref": "#/components/responses/Success"
@@ -942,6 +945,16 @@
             }
           }
         }
+      },
+      "LoanReturnInspection": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/LoanReturnInspection"
+            }
+          }
+        }
       }
     },
     "schemas": {
@@ -1151,7 +1164,7 @@
       },
       "InventoryInput": {
         "type": "object",
-        "required": ["name", "code", "total", "duration_minutes"],
+        "required": ["name", "code", "condition_status", "total", "duration_minutes"],
         "properties": {
           "emoji": {
             "type": "string",
@@ -1168,6 +1181,10 @@
           "category": {
             "type": "string",
             "maxLength": 100
+          },
+          "condition_status": {
+            "type": "string",
+            "enum": ["baik", "perlu_diperiksa", "perlu_perbaikan"]
           },
           "total": {
             "type": "integer",
@@ -1191,7 +1208,7 @@
       },
       "LoanRequest": {
         "type": "object",
-        "required": ["item_id", "qr_token"],
+        "required": ["item_id", "qr_token", "use_date", "return_date"],
         "properties": {
           "item_id": {
             "type": "string",
@@ -1200,6 +1217,16 @@
           "qr_token": {
             "type": "string",
             "format": "uuid"
+          },
+          "use_date": {
+            "type": "string",
+            "format": "date",
+            "description": "Tanggal rencana penggunaan barang; hari ini atau setelahnya."
+          },
+          "return_date": {
+            "type": "string",
+            "format": "date",
+            "description": "Tanggal rencana pengembalian; sama dengan atau setelah tanggal penggunaan."
           }
         }
       },
@@ -1218,6 +1245,20 @@
         "required": ["note"],
         "properties": {
           "note": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "LoanReturnInspection": {
+        "type": "object",
+        "required": ["condition_status"],
+        "properties": {
+          "condition_status": {
+            "type": "string",
+            "enum": ["baik", "perlu_diperiksa", "perlu_perbaikan"]
+          },
+          "inspection_note": {
             "type": "string",
             "maxLength": 1000
           }

@@ -1,35 +1,50 @@
 # SiPinjam FTI UNHASY
 
-Aplikasi peminjaman inventaris FTI UNHASY menggunakan Flutter sebagai
-frontend, Laravel sebagai backend REST API, dan PostgreSQL yang di-host oleh
-Supabase sebagai database. Operasi profil, inventaris, opsi/status akun, dan
-peminjaman berjalan melalui Laravel. Supabase Auth tetap menangani login,
-OAuth, reset kata sandi, dan verifikasi email; Supabase Edge Functions masih
-menangani pembuatan serta penghapusan akun. Supabase Storage menyimpan foto
-profil, KTM, dan gambar inventaris. Flutter mengirim access token Supabase
-sebagai Bearer token ke Laravel. Laravel memvalidasi tanda tangan token dan
-role sebelum mengakses PostgreSQL. Kredensial database dan JWT secret hanya
-berada di environment server Laravel.
+Aplikasi peminjaman inventaris FTI UNHASY menggunakan Flutter dan Supabase
+untuk Auth, PostgreSQL, Realtime, Storage, serta Edge Functions. Aplikasi
+Android berkomunikasi langsung dengan Supabase menggunakan publishable key,
+RLS, dan RPC yang dibatasi role; Laravel REST API tidak diperlukan untuk
+menjalankan aplikasi Android. Aplikasi desktop dan web tetap menggunakan
+Laravel REST API untuk operasi data, dengan token sesi Supabase sebagai Bearer
+token. Kredensial database dan JWT secret hanya berada di environment server
+Laravel.
 
-Password diverifikasi oleh Supabase Auth, bukan Laravel. Laravel tidak menerima
-atau menyimpan password login; Laravel memverifikasi access token Supabase dan
-menerapkan role, status akun, validasi, serta aturan bisnis pada REST API.
-Flutter tidak membaca tabel PostgreSQL secara langsung pada alur aplikasi
-utama. Akses Supabase langsung dibatasi untuk Auth, Storage, dan Edge Functions
-yang menangani alur akun tertentu.
+Password diverifikasi oleh Supabase Auth. Operasi profil, inventaris, opsi
+akademik, status akun, dan peminjaman pada Android menggunakan Supabase secara
+langsung; Edge Functions menangani pembuatan serta penghapusan akun, dan
+Supabase Storage menyimpan foto profil, KTM, dan gambar inventaris. Supabase
+RLS/RPC tetap membatasi akses berdasarkan sesi dan role.
 
-Setelah login atau pendaftaran menghasilkan sesi Supabase, Flutter meminta
-profil akun dari endpoint Laravel `GET /api/v1/me`. Laravel mengambil role dari
-tabel `profiles` di PostgreSQL Supabase; role `admin` membuka dashboard
-Administrator dan role `mhs` membuka dashboard Mahasiswa. Pendaftaran mandiri
-membuat akun Mahasiswa. Jika konfirmasi email Supabase diaktifkan dan
-pendaftaran belum menghasilkan sesi, pengguna harus mengonfirmasi email lalu
-login sebelum dashboard dapat dibuka.
+Setelah login, aplikasi Android membaca profil dari tabel `profiles` yang
+dilindungi RLS. Desktop/web mengambil profil melalui Laravel `GET
+/api/v1/me`. Role `admin` membuka dashboard Administrator dan role `mhs`
+membuka dashboard Mahasiswa. Pendaftaran mandiri membuat akun Mahasiswa. Jika
+konfirmasi email Supabase diaktifkan dan pendaftaran belum menghasilkan sesi,
+pengguna harus mengonfirmasi email lalu login sebelum dashboard dapat dibuka.
 
-Konfigurasi Laravel dan koneksi PostgreSQL Supabase dijelaskan di bagian
-setup lokal di bawah. Jalankan migrasi schema Supabase yang sudah ada sebelum
-menjalankan API. Publishable key tetap berada di Flutter untuk Auth dan
-Storage, dan tidak menggantikan kebijakan RLS.
+Jalankan migrasi schema Supabase sebelum memakai fitur aplikasi langsung,
+termasuk `20261129000001_inventory_condition_status.sql` untuk status kondisi
+barang dan `20261129000002_loan_schedule_dates.sql` untuk tanggal rencana
+peminjaman, serta `20261129000003_loan_return_inspection.sql` untuk
+pemeriksaan kondisi dan catatan barang saat dikembalikan.
+Publishable key berada di Flutter dan tidak menggantikan kebijakan RLS.
+Laravel dan koneksi PostgreSQL untuk desktop dijelaskan pada bagian setup lokal.
+
+Pada halaman inventaris, Administrator dapat mencari dan menyaring kategori
+serta kondisi, menambah kategori baru, memperbarui foto dan jumlah stok, dan
+mencatat kondisi barang (`baik`, `perlu_diperiksa`, atau `perlu_perbaikan`).
+Mahasiswa dapat mencari inventaris berdasarkan nama, kode, dan kategori,
+menyaring kategori serta stok tersedia/habis, dan membuka detail yang berisi
+foto, kondisi, jumlah unit, durasi, serta catatan pengembalian. Sebelum
+memindai QR barang, mahasiswa memilih tanggal rencana penggunaan dan
+pengembalian; jadwal ini ikut ditampilkan pada pengajuan untuk ditinjau
+Administrator. Tanggal rencana tidak menggantikan tenggat aktual: timer
+peminjaman tetap dimulai setelah QR serah-terima dipindai dan mengikuti durasi
+yang ditetapkan Administrator. Status kondisi bersifat informatif; aturan stok
+dan persetujuan peminjaman tetap mengikuti alur QR yang sudah ada.
+Saat menerima barang, Administrator mencatat kondisi dan catatan pemeriksaan.
+Hasilnya tersimpan di riwayat pinjaman untuk Mahasiswa serta memperbarui
+kondisi inventaris dan stok yang ditampilkan bersama oleh kedua role.
 
 ## Audit aktivitas Laravel
 
@@ -43,8 +58,8 @@ melewati Laravel setelah autentikasi Supabase: identitas/role aktor, metode dan
 template route, UUID resource jika ada, hasil, status HTTP, dan waktu. Body
 request, password, token, serta IP tidak disimpan. Polling `presence` dan
 pengambilan notifikasi aktivasi dikecualikan. Login/Auth, Storage, Edge
-Functions, dan aktivitas Flutter yang langsung menuju Supabase tidak tercatat
-oleh Laravel; ini bukan audit seluruh aktivitas aplikasi.
+Functions, serta operasi data Android yang langsung menuju Supabase tidak
+tercatat oleh Laravel; ini bukan audit seluruh aktivitas aplikasi.
 
 Audit dinonaktifkan secara default agar mutasi API tetap berjalan sebelum
 database disiapkan. Migrasi tambahannya adalah
@@ -327,23 +342,52 @@ Supabase CLI; jangan jalankan migrasi bawaan Laravel pada database Supabase.
 Laravel mengotorisasi operasi API dari token dan role profil; koneksi database
 server dapat melewati RLS, jadi kredensialnya hanya boleh berada di server.
 
-Mulai API dari folder `backend`:
+Mulai API dari folder `backend` setelah ekstensi `pdo_pgsql` aktif pada PHP:
 
 ```powershell
-php -d extension=pdo_pgsql artisan serve --host=0.0.0.0 --port=8000
+php artisan serve --host=0.0.0.0 --port=8000
 ```
+
+Di Windows, server juga dapat dinyalakan dengan klik dua kali file
+`Start SiPinjam FTI API.bat` di folder utama project. File tersebut memeriksa
+konfigurasi, dependency, dan koneksi API ke database sebelum membuka `/admin`.
+Jika `pdo_pgsql` belum aktif, file batch memuat DLL yang tersedia melalui
+konfigurasi PHP sementara yang diwariskan oleh proses server Laravel; ini
+menghindari driver hanya aktif pada proses induk tetapi hilang pada worker
+server. Health check memastikan koneksi PostgreSQL, kolom dan RPC dari migrasi
+terbaru, serta bucket Storage Supabase tersedia sebelum portal admin dibuka.
+Biarkan jendela terminalnya terbuka dan tekan `Ctrl+C` untuk
+menghentikan API. Jika port 8000 sudah digunakan, file hanya membuka portal
+admin bila health check API dan database berhasil. Jika tidak sehat, tutup
+jendela server Laravel lama lalu jalankan file batch kembali.
 
 ## Dokumentasi Swagger khusus Administrator
 
-Buka `http://localhost:8000/api/docs`, lalu login pada halaman tersebut memakai
-akun Administrator Supabase. Halaman meminta sesi Supabase dan memverifikasi
-profil melalui Laravel sebelum memuat Swagger UI. Laravel juga melindungi
-`/api/openapi.json`, sehingga mahasiswa atau pengguna tanpa token Administrator
-tidak dapat mengambil spesifikasi endpoint.
+Buka `http://localhost:8000/admin`, login memakai akun Administrator Supabase,
+lalu pilih menu **REST API** untuk memakai Swagger pada sesi yang sama dengan
+panel visual. Spesifikasi `/api/openapi.json` tetap dilindungi Laravel. Halaman
+Swagger mandiri juga tersedia di `http://localhost:8000/api/docs`; login di
+halaman mandiri tersebut terpisah dari sesi `/admin`.
 
-Login Swagger terpisah dari sesi Flutter; login di aplikasi Flutter tidak
-otomatis membagikan sesi ke browser. Gunakan login pada halaman Swagger.
-Access token hanya dipakai selama halaman terbuka dan tidak disimpan permanen.
+Sesi browser admin tetap terpisah dari sesi Flutter. Access token panel hanya
+disimpan di memori halaman dan tidak disimpan permanen.
+
+## Panel web visual Administrator
+
+Buka `http://localhost:8000/admin` untuk panel web dengan menu Beranda,
+Kelola Barang, Pinjaman, Akun, dan Profil. Login menggunakan akun
+Administrator Supabase. Panel memverifikasi role melalui `GET /api/v1/me`;
+semua data dan perubahan tetap dikirim ke Laravel dengan Bearer token, dan
+otorisasi tetap diperiksa oleh API. Endpoint mahasiswa tidak dikunci ulang
+sehingga aplikasi Flutter mahasiswa tetap dapat digunakan.
+
+Panel mendukung ringkasan, tambah/ubah/nonaktifkan barang, melihat pinjaman,
+mengubah catatan, menolak pengajuan, mencatat pengembalian, menghapus riwayat
+selesai/ditolak, mengatur status akun mahasiswa, dan memperbarui nama/alamat
+profil administrator. Persetujuan yang menampilkan QR, pembuatan akun, dan
+unggah foto tetap dilakukan dari aplikasi Flutter karena alur tersebut belum
+disediakan oleh endpoint Laravel. Swagger tetap tersedia terpisah di
+`/api/docs`.
 
 ## Batasan InfinityFree Free untuk Laravel API
 
@@ -414,13 +458,11 @@ Jika menjalankan konfigurasi `SiPinjam FTI` dari VS Code, task
 **Start Laravel API** akan menjalankan server Laravel secara otomatis.
 Pastikan koneksi database di `backend/.env` sudah diisi terlebih dahulu.
 
-Saat menjalankan build debug tanpa `LARAVEL_API_URL`, aplikasi menggunakan
-Laravel lokal di `127.0.0.1:8000` untuk web/Windows dan
-`10.0.2.2:8000` untuk Android Emulator. HTTP lokal hanya diizinkan untuk build
-debug Android. Perangkat Android fisik harus memakai alamat IP komputer yang
-dapat dijangkau di jaringan yang sama, misalnya
-`--dart-define=LARAVEL_API_URL=http://192.168.1.10:8000/api/v1`. Build rilis
-harus menetapkan `LARAVEL_API_URL` ke API HTTPS produksi.
+Laravel hanya dipakai oleh aplikasi desktop/web. Tanpa `LARAVEL_API_URL`,
+build debug desktop/web menggunakan Laravel lokal di `127.0.0.1:8000`.
+Aplikasi Android tidak mengirim request ke Laravel dan tidak memerlukan
+`LARAVEL_API_URL`; Auth, data, Storage, Realtime, serta RPC Android menggunakan
+project Supabase yang dikonfigurasi di `lib/main.dart`.
 
 Jalankan di browser:
 
@@ -432,40 +474,45 @@ flutter run -d chrome `
   --dart-define=SUPABASE_PUBLISHABLE_KEY=PUBLISHABLE_KEY
 ```
 
-Untuk produksi, isi `LARAVEL_API_URL` dengan base URL HTTPS API Laravel,
-termasuk `/api/v1`. Jangan memasukkan kredensial PostgreSQL atau JWT secret
-Supabase ke `--dart-define`.
+Untuk desktop/web produksi, isi `LARAVEL_API_URL` dengan base URL HTTPS API
+Laravel, termasuk `/api/v1`. Jangan memasukkan kredensial PostgreSQL atau JWT
+secret Supabase ke `--dart-define`.
 
 Cari ID perangkat dengan `flutter devices`, lalu ganti `ANDROID_DEVICE_ID`
-dengan ID yang ditampilkan. Untuk Android Emulator, gunakan alamat khusus
-emulator `10.0.2.2`:
+dengan ID yang ditampilkan. Android menggunakan Supabase langsung, jadi jalankan
+tanpa URL Laravel:
 
 ```powershell
-flutter run -d ANDROID_EMULATOR_ID `
-  --dart-define=LARAVEL_API_URL=http://10.0.2.2:8000/api/v1 `
-  --dart-define=SUPABASE_URL=https://PROJECT_REFERENCE.supabase.co `
-  --dart-define=SUPABASE_PUBLISHABLE_KEY=PUBLISHABLE_KEY
+flutter run -d ANDROID_DEVICE_ID
 ```
 
-Untuk handphone Android fisik, komputer dan handphone harus berada di Wi-Fi
-yang sama. Jalankan task **Start Laravel API**, gunakan alamat IPv4 Wi-Fi
-komputer (lihat `ipconfig`), dan pastikan Windows Firewall mengizinkan koneksi
-TCP port 8000 pada jaringan **Private**. Ganti alamat contoh di bawah dengan
-alamat komputer yang sebenarnya:
+Jika memakai project Supabase selain nilai default, tentukan URL project dan
+publishable key saat build/run. Jangan gunakan `service_role` key:
 
 ```powershell
 flutter run -d ANDROID_DEVICE_ID `
-  --dart-define=LARAVEL_API_URL=http://192.168.1.10:8000/api/v1 `
   --dart-define=SUPABASE_URL=https://PROJECT_REFERENCE.supabase.co `
   --dart-define=SUPABASE_PUBLISHABLE_KEY=PUBLISHABLE_KEY
 ```
 
-Alamat LAN hanya untuk pengujian di Wi-Fi yang sama; alamatnya dapat berubah
-dan API tidak tersedia ketika komputer atau server dimatikan. Agar handphone
-dapat mengakses API dari jaringan mana pun, deploy Laravel ke hosting dengan
-URL HTTPS dan gunakan URL tersebut sebagai `LARAVEL_API_URL`. Hosting gratis
-dapat tidur atau memiliki batas ketersediaan, sehingga tidak menjamin layanan
-aktif tanpa henti.
+### Build APK Android release
+
+Build APK release tidak memerlukan Laravel API. Buat APK terpisah untuk Android
+64-bit dan perangkat Android 32-bit dari PowerShell di root project:
+
+```powershell
+flutter build apk --release --split-per-abi `
+  --target-platform android-arm,android-arm64
+```
+
+Hasilnya berada di `build/app/outputs/flutter-apk/`. Pilih
+`app-arm64-v8a-release.apk` untuk mayoritas ponsel modern atau
+`app-armeabi-v7a-release.apk` untuk perangkat 32-bit. APK split hanya memuat
+pustaka native untuk arsitektur yang dipilih, sehingga lebih kecil daripada APK
+universal. APK ini ditandatangani dengan debug key lokal untuk pemasangan dan
+uji langsung; siapkan signing key release tersendiri sebelum distribusi ke
+Play Store. Jangan hapus backup signing key tersebut jika aplikasi akan
+diperbarui lewat pemasangan di atas versi sebelumnya.
 
 Pastikan redirect URL Android sudah didaftarkan di Supabase. Untuk menjalankan
 aplikasi desktop Windows, gunakan:
