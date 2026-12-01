@@ -2,12 +2,12 @@
 
 Aplikasi peminjaman inventaris FTI UNHASY menggunakan Flutter dan Supabase
 untuk Auth, PostgreSQL, Realtime, Storage, serta Edge Functions. Aplikasi
-Android berkomunikasi langsung dengan Supabase menggunakan publishable key,
-RLS, dan RPC yang dibatasi role; Laravel REST API tidak diperlukan untuk
-menjalankan aplikasi Android. Aplikasi desktop dan web tetap menggunakan
-Laravel REST API untuk operasi data, dengan token sesi Supabase sebagai Bearer
-token. Kredensial database dan JWT secret hanya berada di environment server
-Laravel.
+Android dan desktop Windows berkomunikasi langsung dengan Supabase
+menggunakan publishable key, RLS, dan RPC yang dibatasi role; Laravel REST API
+tidak diperlukan untuk kedua aplikasi tersebut. Flutter Web dan platform lain
+yang diarahkan ke Laravel menggunakan REST API dengan token sesi Supabase
+sebagai Bearer token. Kredensial database dan JWT secret hanya berada di
+environment server Laravel.
 
 Password diverifikasi oleh Supabase Auth. Operasi profil, inventaris, opsi
 akademik, status akun, dan peminjaman pada Android menggunakan Supabase secara
@@ -15,18 +15,21 @@ langsung; Edge Functions menangani pembuatan serta penghapusan akun, dan
 Supabase Storage menyimpan foto profil, KTM, dan gambar inventaris. Supabase
 RLS/RPC tetap membatasi akses berdasarkan sesi dan role.
 
-Setelah login, aplikasi Android membaca profil dari tabel `profiles` yang
-dilindungi RLS. Desktop/web mengambil profil melalui Laravel `GET
-/api/v1/me`. Role `admin` membuka dashboard Administrator dan role `mhs`
-membuka dashboard Mahasiswa. Pendaftaran mandiri membuat akun Mahasiswa. Jika
+Setelah login, aplikasi Android dan Windows membaca profil dari tabel
+`profiles` yang dilindungi RLS. Flutter Web mengambil profil melalui Laravel
+`GET /api/v1/me`. Role `admin` membuka dashboard Administrator, role `mhs`
+membuka dashboard Mahasiswa, dan role `dosen` membuka dashboard Dosen.
+Pendaftaran mandiri hanya membuat akun Mahasiswa; akun Dosen dibuat oleh
+Administrator dari menu Pengelolaan Akun. Jika
 konfirmasi email Supabase diaktifkan dan pendaftaran belum menghasilkan sesi,
 pengguna harus mengonfirmasi email lalu login sebelum dashboard dapat dibuka.
 
-Jalankan migrasi schema Supabase sebelum memakai fitur aplikasi langsung,
-termasuk `20261129000001_inventory_condition_status.sql` untuk status kondisi
-barang dan `20261129000002_loan_schedule_dates.sql` untuk tanggal rencana
-peminjaman, serta `20261129000003_loan_return_inspection.sql` untuk
-pemeriksaan kondisi dan catatan barang saat dikembalikan.
+Terapkan semua migrasi schema Supabase secara berurutan sebelum memakai fitur
+aplikasi langsung. Migrasi terbaru menambahkan status kondisi barang
+(`20261129000001_inventory_condition_status.sql`), tanggal rencana pinjam
+(`20261129000002_loan_schedule_dates.sql`), pemeriksaan pengembalian
+(`20261129000003_loan_return_inspection.sql`), serta role dan alur peminjaman
+Dosen (`20261129000004_dosen_accounts_and_loans.sql`).
 Publishable key berada di Flutter dan tidak menggantikan kebijakan RLS.
 Laravel dan koneksi PostgreSQL untuk desktop dijelaskan pada bagian setup lokal.
 
@@ -303,10 +306,15 @@ project Supabase online secara otomatis.
    ulang diperlukan agar sesi/JWT memuat role administrator.
 12. Jalankan aplikasi dengan URL dan publishable key project Anda seperti pada
     bagian **Menjalankan Flutter**, lalu login sebagai administrator. Buka
-    **Pengelolaan Akun → Buat akun**. Isi nama dan email mahasiswa, buat kata
-    sandi kuat yang unik (minimal 8 karakter), pilih role **Mahasiswa**, lalu
-    pilih **Buat akun**. Berikan kredensial awal kepada mahasiswa secara aman
-    dan terpisah dari repository/chat. Mahasiswa dapat memakai **Lupa kata
+    **Pengelolaan Akun → Buat akun**. Isi nama dan email, buat kata sandi kuat
+    yang unik (minimal 8 karakter), pilih role **Mahasiswa**, **Dosen**, atau
+    **Administrator**, lalu pilih **Buat akun**. Akun Dosen tidak dapat
+    mendaftar sendiri; Administrator dapat melengkapi nama, alamat, foto profil,
+    serta NIDN/NIP bila tersedia.
+    KTM dan verifikasi email kampus hanya diperlukan untuk Mahasiswa. Dosen
+    tetap dapat mengajukan peminjaman dan mengonfirmasi serah-terima melalui
+    QR. Berikan kredensial awal kepada pengguna secara aman dan terpisah dari
+    repository/chat. Mahasiswa dapat memakai **Lupa kata
     sandi?** untuk menetapkan kata sandi baru jika SMTP reset sudah dikonfigurasi.
     Setelah login, mahasiswa melengkapi profil dan menautkan email kampus
     `@mhs.unhasy.ac.id` dari menu Profil untuk membuka fitur peminjaman. Program
@@ -351,6 +359,16 @@ php artisan serve --host=0.0.0.0 --port=8000
 Di Windows, server juga dapat dinyalakan dengan klik dua kali file
 `Start SiPinjam FTI API.bat` di folder utama project. File tersebut memeriksa
 konfigurasi, dependency, dan koneksi API ke database sebelum membuka `/admin`.
+Launcher memakai Windows Terminal untuk membuka satu jendela dengan dua tab:
+tab API dan tab ngrok. Tab ngrok menunggu health check API berhasil, lalu
+menjalankan `ngrok http 8000`. URL HTTPS publik ditampilkan pada baris
+**Forwarding** di tab ngrok; biarkan kedua tab tetap terbuka selama API
+diakses. URL publik tanpa path akan dialihkan otomatis ke `/admin`, bukan ke
+halaman bawaan Laravel. Gunakan `/api/health` pada URL publik untuk memeriksa
+API. Pada kunjungan pertama, ngrok gratis mungkin menampilkan peringatan
+**Visit Site**; lanjutkan sekali untuk membuka portal. Aset CSS dan JavaScript
+portal dimuat dari host yang sama agar bisa digunakan melalui HTTPS ngrok.
+Windows Terminal harus terpasang agar launcher dapat membuka kedua tab.
 Jika `pdo_pgsql` belum aktif, file batch memuat DLL yang tersedia melalui
 konfigurasi PHP sementara yang diwariskan oleh proses server Laravel; ini
 menghindari driver hanya aktif pada proses induk tetapi hilang pada worker
@@ -360,6 +378,17 @@ Biarkan jendela terminalnya terbuka dan tekan `Ctrl+C` untuk
 menghentikan API. Jika port 8000 sudah digunakan, file hanya membuka portal
 admin bila health check API dan database berhasil. Jika tidak sehat, tutup
 jendela server Laravel lama lalu jalankan file batch kembali.
+
+Sebelum pertama kali memakai tunnel, instal ngrok dan autentikasi agent dari
+PowerShell menggunakan authtoken baru:
+
+```powershell
+ngrok config add-authtoken <TOKEN_NGROK_BARU>
+```
+
+Ganti placeholder dengan token baru dari dashboard ngrok. Simpan token hanya
+di konfigurasi lokal ngrok, jangan di repository atau file project. Jika token
+pernah dibagikan, cabut token tersebut dan buat yang baru sebelum digunakan.
 
 ## Dokumentasi Swagger khusus Administrator
 
@@ -434,15 +463,19 @@ lama tidak aktif mungkin perlu menunggu proses bangun.
 
 ## Menjalankan Flutter
 
-Flutter tidak menjalankan Laravel API secara otomatis. Untuk pengembangan
-lokal, siapkan koneksi PostgreSQL Supabase di `backend/.env`, lalu jalankan
-perintah berikut dari folder `backend`, dan biarkan prosesnya berjalan di
-terminal terpisah sebelum menjalankan Flutter:
+Laravel REST API diperlukan untuk Flutter Web dan platform lain yang
+menggunakan backend Laravel, bukan untuk Android atau Windows desktop. Untuk
+menguji Laravel API secara lokal, siapkan koneksi PostgreSQL Supabase di
+`backend/.env`, lalu jalankan launcher berikut dari root project dan biarkan
+jendela terminalnya terbuka:
 
 ```powershell
-php -d extension=pdo_pgsql artisan serve --host=0.0.0.0 --port=8000
+.\Start SiPinjam FTI API.bat
 ```
 
+Launcher ini memeriksa koneksi database dan health API, serta mengaktifkan
+sementara ekstensi `pdo_pgsql` untuk proses server jika PHP belum memuatnya
+secara global.
 Supabase Project URL adalah layanan Auth/database, bukan URL Laravel API.
 Untuk penggunaan online, deploy backend Laravel dan arahkan
 `LARAVEL_API_URL` ke URL publik Laravel tersebut. Konfigurasi
@@ -454,15 +487,20 @@ dependency Flutter:
 flutter pub get
 ```
 
-Jika menjalankan konfigurasi `SiPinjam FTI` dari VS Code, task
-**Start Laravel API** akan menjalankan server Laravel secara otomatis.
-Pastikan koneksi database di `backend/.env` sudah diisi terlebih dahulu.
+Untuk pengujian Laravel API dari VS Code, jalankan task **Start Laravel API**
+secara manual. Pastikan koneksi database di `backend/.env` sudah diisi
+terlebih dahulu.
+Untuk memastikan API lokal siap, buka `http://localhost:8000/api/health` dan
+pastikan responsnya `{"status":"ok"}`. Jika koneksi API terputus sementara,
+dashboard Mahasiswa tetap dapat digunakan dan status akun akan diperiksa ulang
+otomatis; akun hanya dibatasi setelah server mengonfirmasi bahwa akun nonaktif.
 
-Laravel hanya dipakai oleh aplikasi desktop/web. Tanpa `LARAVEL_API_URL`,
-build debug desktop/web menggunakan Laravel lokal di `127.0.0.1:8000`.
-Aplikasi Android tidak mengirim request ke Laravel dan tidak memerlukan
-`LARAVEL_API_URL`; Auth, data, Storage, Realtime, serta RPC Android menggunakan
-project Supabase yang dikonfigurasi di `lib/main.dart`.
+Flutter Web dan platform lain yang menggunakan Laravel mengirim operasi data
+ke REST API. Tanpa `LARAVEL_API_URL`, build debug platform tersebut memakai
+Laravel lokal di `127.0.0.1:8000`. Android dan Windows desktop tidak mengirim
+request ke Laravel dan tidak memerlukan `LARAVEL_API_URL`; Auth, data, Storage,
+Realtime, serta RPC menggunakan project Supabase yang dikonfigurasi di
+`lib/main.dart`.
 
 Jalankan di browser:
 
@@ -474,9 +512,10 @@ flutter run -d chrome `
   --dart-define=SUPABASE_PUBLISHABLE_KEY=PUBLISHABLE_KEY
 ```
 
-Untuk desktop/web produksi, isi `LARAVEL_API_URL` dengan base URL HTTPS API
-Laravel, termasuk `/api/v1`. Jangan memasukkan kredensial PostgreSQL atau JWT
-secret Supabase ke `--dart-define`.
+Untuk Flutter Web dan platform lain yang menggunakan Laravel pada produksi,
+isi `LARAVEL_API_URL` dengan base URL HTTPS API Laravel, termasuk `/api/v1`.
+Jangan memasukkan kredensial PostgreSQL atau JWT secret Supabase ke
+`--dart-define`.
 
 Cari ID perangkat dengan `flutter devices`, lalu ganti `ANDROID_DEVICE_ID`
 dengan ID yang ditampilkan. Android menggunakan Supabase langsung, jadi jalankan
@@ -515,11 +554,10 @@ Play Store. Jangan hapus backup signing key tersebut jika aplikasi akan
 diperbarui lewat pemasangan di atas versi sebelumnya.
 
 Pastikan redirect URL Android sudah didaftarkan di Supabase. Untuk menjalankan
-aplikasi desktop Windows, gunakan:
+aplikasi desktop Windows, Laravel tidak diperlukan:
 
 ```powershell
 flutter run -d windows `
-  --dart-define=LARAVEL_API_URL=http://127.0.0.1:8000/api/v1 `
   --dart-define=SUPABASE_URL=https://PROJECT_REFERENCE.supabase.co `
   --dart-define=SUPABASE_PUBLISHABLE_KEY=PUBLISHABLE_KEY
 ```
@@ -527,6 +565,16 @@ flutter run -d windows `
 Windows desktop memerlukan Visual Studio dengan workload **Desktop development
 with C++**. Perintah `flutter devices` menampilkan target Android dan Windows
 yang tersedia.
+
+Build release Windows menggunakan Supabase secara langsung, tanpa Laravel API:
+
+```powershell
+flutter build windows --release
+```
+
+Jalankan `inventoryfti.exe` dari folder
+`build\windows\x64\runner\Release\`. Untuk distribusi, salin seluruh folder
+release atau buat installer agar DLL dan asset Flutter ikut terpasang.
 
 Untuk membuat satu file installer Windows, pasang Inno Setup 6 satu kali
 (misalnya dengan `winget install --id JRSoftware.InnoSetup --exact`), lalu
@@ -591,11 +639,26 @@ runtime secara terpisah.
   yang dikelola Administrator, termasuk pada RPC pengajuan pinjaman.
 - `supabase/migrations/20261101000006_require_student_email_domain.sql`:
   membatasi email verifikasi mahasiswa ke domain persis `@mhs.unhasy.ac.id`.
+- `supabase/migrations/20261129000004_dosen_accounts_and_loans.sql`:
+  menambahkan role Dosen dengan NIDN/NIP opsional, snapshot identitas peminjam,
+  hak Administrator untuk mengelola akun Dosen, serta RPC pengajuan dan
+  konfirmasi QR bagi Dosen. Dosen tidak diwajibkan memiliki KTM atau
+  verifikasi email kampus. Setelah menerapkan migrasi, deploy ulang Edge
+  Functions `provision-account` dan `delete-student-account` agar pembuatan
+  akun Dosen tetap hanya oleh Administrator dan penghapusan akun terkelola
+  mendukung Mahasiswa maupun Dosen.
+- `supabase/migrations/20261130000000_account_deactivation_reasons.sql`:
+  menyimpan alasan penonaktifan akun Mahasiswa/Dosen, menampilkannya kepada
+  pemilik akun, dan menghapus alasan saat akun diaktifkan kembali.
 - Fitur QR memakai `mobile_scanner` untuk kamera dan `qr_flutter` untuk
   menampilkan QR. Pada browser, pemindaian kamera memerlukan localhost atau
-  HTTPS dan izin kamera. Pengingat tenggat tampil di dalam aplikasi untuk
-  pinjaman yang tersisa 30 menit atau sudah melewati batas; push notification
-  Android/iOS belum diaktifkan dan memerlukan Firebase/FCM.
+  HTTPS dan izin kamera. Pada Android, notifikasi lokal menampilkan perubahan
+  status peminjaman saat aplikasi menerima pembaruan serta menjadwalkan
+  pengingat satu hari sebelum, satu jam sebelum, saat tenggat, dan harian
+  setelah terlambat untuk pinjaman aktif. Pengingat mengikuti izin notifikasi
+  Android dan dapat ditunda oleh penghemat baterai. Notifikasi lokal tidak
+  menerima perubahan lintas perangkat saat aplikasi tertutup; fitur tersebut
+  memerlukan layanan push seperti Firebase/FCM.
 - Pengaturan font populer, skala teks, mode/warna, toggle notifikasi, serta
   visibilitas/font/ukuran/latar widget jam WIB disimpan di profil PostgreSQL
   Supabase melalui Laravel API. Google Fonts memerlukan akses jaringan saat font yang dipilih

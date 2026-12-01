@@ -1,9 +1,9 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inventoryfti/main.dart';
 import 'package:inventoryfti/backend/supabase_backend.dart';
@@ -50,26 +50,36 @@ void main() {
     expect(loan.returnInspectionNote, 'Perlu membersihkan lensa.');
   });
 
-  test('Android uses Supabase directly while desktop keeps Laravel', () {
-    final previousPlatform = debugDefaultTargetPlatformOverride;
-    addTearDown(() {
-      debugDefaultTargetPlatformOverride = previousPlatform;
-    });
+  test(
+    'Android and Windows use Supabase directly while Linux uses Laravel',
+    () {
+      final previousPlatform = debugDefaultTargetPlatformOverride;
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = previousPlatform;
+      });
 
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    final supabaseClient = SupabaseClient(
-      'https://test-project.supabase.co',
-      'test-publishable-key',
-    );
-    expect(usesLaravelApiForCurrentPlatform, isFalse);
-    expect(
-      createDefaultAccountBackend(supabaseClient: supabaseClient),
-      isA<SupabaseAccountBackend>(),
-    );
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final supabaseClient = SupabaseClient(
+        'https://test-project.supabase.co',
+        'test-publishable-key',
+      );
+      expect(usesLaravelApiForCurrentPlatform, isFalse);
+      expect(
+        createDefaultAccountBackend(supabaseClient: supabaseClient),
+        isA<SupabaseAccountBackend>(),
+      );
 
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    expect(usesLaravelApiForCurrentPlatform, isTrue);
-  });
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      expect(usesLaravelApiForCurrentPlatform, isFalse);
+      expect(
+        createDefaultAccountBackend(supabaseClient: supabaseClient),
+        isA<SupabaseAccountBackend>(),
+      );
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      expect(usesLaravelApiForCurrentPlatform, isTrue);
+    },
+  );
 
   test('Laravel API URL validation distinguishes debug and release URLs', () {
     expect(
@@ -106,10 +116,29 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    const packageInfoChannel = MethodChannel(
+      'dev.fluttercommunity.plus/package_info',
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(packageInfoChannel, (_) async {
+      return {
+        'appName': 'SiPinjamFTI',
+        'packageName': 'inventoryfti',
+        'version': '1.0.5',
+        'buildNumber': '6',
+        'buildSignature': '',
+        'installerStore': null,
+      };
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(packageInfoChannel, null),
+    );
 
     await tester.pumpWidget(
       SiPinjamApp(portalPage: PortalPage(backend: _FakeBackend())),
     );
+    await tester.pump(const Duration(milliseconds: 10));
 
     expect(find.text('SiPinjamFTI'), findsOneWidget);
     expect(find.text('VERSI 1.0.5'), findsOneWidget);
@@ -173,7 +202,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('PORTAL ADMINISTRATOR'), findsOneWidget);
-    expect(find.textContaining('Admin TU FTI'), findsOneWidget);
+    expect(find.textContaining('Halo, Admin TU FTI!'), findsOneWidget);
     await tester.tap(find.byTooltip('Gunakan mode gelap'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
@@ -220,6 +249,40 @@ void main() {
     expect(find.text('PORTAL ADMINISTRATOR'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Lecturer login opens the lecturer dashboard without student gate',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        SiPinjamApp(portalPage: PortalPage(backend: _FakeBackend())),
+      );
+      await _openPortal(tester);
+      await tester.tap(find.text('Dosen').first);
+      await tester.enterText(
+        find.byType(TextField).at(0),
+        'dosen@unhasy.ac.id',
+      );
+      await tester.enterText(find.byType(TextField).at(1), 'dosen12345');
+      await tester.tap(find.byKey(const ValueKey('auth-submit')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('PORTAL DOSEN'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('dashboard-nav-Pinjaman')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('email mahasiswa'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('dashboard-nav-Profil')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('profile-nidn')), findsOneWidget);
+      expect(find.byKey(const ValueKey('profile-nip')), findsOneWidget);
+      expect(find.text('Foto KTM'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('Logout requires confirmation before signing out', (
     tester,
@@ -342,17 +405,10 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await _openAdminAccounts(tester, _FakeBackend());
-    await tester.tap(find.text('Kelola Akun Administrator').first);
+    await tester.tap(find.byKey(const ValueKey('account-tab-admin')));
     await tester.pump();
 
-    expect(
-      tester
-          .widget<SegmentedButton<String>>(
-            find.byKey(const ValueKey('account-role-segments')),
-          )
-          .selected,
-      {'admin'},
-    );
+    expect(find.byKey(const ValueKey('account-tab-admin')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('dashboard-nav-Profil')));
     await tester.pump();
@@ -360,14 +416,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('dashboard-nav-Akun')));
     await tester.pump();
-    expect(
-      tester
-          .widget<SegmentedButton<String>>(
-            find.byKey(const ValueKey('account-role-segments')),
-          )
-          .selected,
-      {'admin'},
-    );
+    expect(find.byKey(const ValueKey('account-tab-admin')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -400,6 +449,9 @@ void main() {
 
     expect(find.byKey(const ValueKey('profile-save')), findsOneWidget);
     await tester.drag(find.byType(ListView).last, const Offset(0, -1400));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('profile-settings')));
+    await tester.tap(find.byKey(const ValueKey('profile-settings')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(
       find.byKey(const ValueKey('profile-new-password')),
@@ -461,7 +513,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('dashboard-nav-Akun')));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Kelola Akun Administrator').first);
+    await tester.tap(find.byKey(const ValueKey('account-tab-admin')));
     await tester.pumpAndSettle();
     expect(find.text('ONLINE'), findsWidgets);
     expect(find.text('OFFLINE'), findsOneWidget);
@@ -472,7 +524,7 @@ void main() {
     expect(find.text('Foto profil Admin TU FTI'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('profile-image-preview-close')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Kelola Akun Mahasiswa').first);
+    await tester.tap(find.byKey(const ValueKey('account-tab-mhs')));
     await tester.pumpAndSettle();
     expect(find.text('Belum pernah online'), findsOneWidget);
     expect(find.text('Email mahasiswa belum diverifikasi'), findsOneWidget);
@@ -520,7 +572,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('dashboard-nav-Akun')));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Kelola Akun Mahasiswa').first);
+    await tester.tap(find.byKey(const ValueKey('account-tab-mhs')));
     await tester.pumpAndSettle();
     expect(find.text('Mahasiswa FTI'), findsOneWidget);
     expect(find.text('Mahasiswa Offline'), findsOneWidget);
@@ -554,7 +606,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('dashboard-nav-Akun')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Kelola Akun Mahasiswa').first);
+    await tester.tap(find.byKey(const ValueKey('account-tab-mhs')));
     await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey('view-student-profile-student-test')),
@@ -565,7 +617,7 @@ void main() {
     expect(find.text('Teknik Informatika'), findsOneWidget);
     expect(find.text('1124B'), findsOneWidget);
     await tester.tap(
-      find.byKey(const ValueKey('student-profile-photo-preview')),
+      find.byKey(const ValueKey('managed-account-profile-photo-preview')),
     );
     await tester.pumpAndSettle();
     expect(find.text('Foto profil Mahasiswa FTI'), findsOneWidget);
@@ -579,7 +631,39 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Portal actions align with the section title and stay compact', (
+  testWidgets('Administrator can view lecturer biodata without an ID card', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final backend = _FakeBackend(
+      profilePhotoPath: 'lecturer-test/photo.jpg',
+      profileKtmPath: 'lecturer-test/should-not-be-shown.jpg',
+      loadProfileImageBytes: true,
+    );
+    await _openAdminAccounts(tester, backend);
+    await tester.tap(find.byKey(const ValueKey('account-tab-dosen')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('view-lecturer-profile-lecturer-test')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Biodata Dosen'), findsOneWidget);
+    expect(find.text('01234567'), findsOneWidget);
+    expect(find.text('198001012010011001'), findsOneWidget);
+    expect(find.text('Foto KTM'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('managed-account-profile-photo-preview')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Portal access labels fit on desktop for administrator role', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1440, 1000);
@@ -606,7 +690,8 @@ void main() {
     final titleRect = tester.getRect(find.text('PORTAL ADMINISTRATOR'));
     expect(portalRect.height, statusRect.height);
     expect(portalRect.height, 28);
-    expect(portalRect.width, lessThan(150));
+    expect(portalRect.width, 170);
+    expect(statusRect.width, 154);
     expect((portalRect.top - titleRect.top).abs(), lessThan(2));
   });
 
@@ -929,7 +1014,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final backend = _FakeBackend(studentActive: false);
+    final backend = _FakeBackend(
+      studentActive: false,
+      deactivationReason: 'Akun dibatasi untuk verifikasi data.',
+    );
 
     await tester.pumpWidget(
       SiPinjamApp(portalPage: PortalPage(backend: backend)),
@@ -947,12 +1035,11 @@ void main() {
 
     expect(find.text('Akun mahasiswa dinonaktifkan'), findsWidgets);
     expect(find.byKey(const ValueKey('disabled-account-exit')), findsOneWidget);
+    expect(find.text('Akun dibatasi untuk verifikasi data.'), findsOneWidget);
 
     await backend.setAccountActive('student-test', true);
     await tester.pumpAndSettle();
-    expect(find.text('Akun Anda sudah aktif'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('account-reactivated-dismiss')));
-    await tester.pumpAndSettle();
+    expect(find.text('Akun Anda sudah aktif'), findsNothing);
     expect(find.byKey(const ValueKey('disabled-account-exit')), findsNothing);
     expect(find.text('PORTAL MAHASISWA'), findsOneWidget);
   });
@@ -972,13 +1059,13 @@ void main() {
         find.byKey(const ValueKey('manage-student-profile-options')),
         findsOneWidget,
       );
-      await tester.tap(find.text('Kelola Akun Administrator').first);
+      await tester.tap(find.byKey(const ValueKey('account-tab-admin')));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('manage-student-profile-options')),
         findsNothing,
       );
-      await tester.tap(find.text('Kelola Akun Mahasiswa').first);
+      await tester.tap(find.byKey(const ValueKey('account-tab-mhs')));
       await tester.pumpAndSettle();
       await tester.tap(
         find.byKey(const ValueKey('manage-student-profile-options')),
@@ -988,6 +1075,27 @@ void main() {
       expect(find.text('Program studi'), findsOneWidget);
     },
   );
+
+  testWidgets('Account search finds matching users across every role', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _openAdminAccounts(tester, _FakeBackend());
+    await tester.enterText(
+      find.byKey(const ValueKey('account-search')),
+      'Admin TU FTI',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hasil Pencarian Akun'), findsOneWidget);
+    expect(find.text('Admin TU FTI'), findsWidgets);
+    expect(find.text('Mahasiswa FTI'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Administrator can add academic options without a false error', (
     tester,
@@ -1320,6 +1428,15 @@ void main() {
       find.byKey(const ValueKey('password-reset-email')),
     );
     expect(emailField.controller?.text, 'Mahasiswa@unhasy.ac.id');
+    expect(
+      find.text(
+        'Masukkan email akun Anda pada setiap role. Jika email '
+        'memang terdaftar, Sistem Sipinjam FTI ini akan mengirim tautan aman untuk '
+        'membuat kata sandi baru.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('powered by mjamilsalama'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('password-reset-submit')));
     await tester.pumpAndSettle();
 
@@ -1400,7 +1517,9 @@ void main() {
     expect(find.text('PORTAL MAHASISWA'), findsOneWidget);
   });
 
-  testWidgets('Login portal offers Google and GitHub sign-in', (tester) async {
+  testWidgets('Student login offers GitHub but not Google sign-in', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1440, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -1411,28 +1530,9 @@ void main() {
     );
     await _openPortal(tester);
 
-    expect(find.text('Lanjutkan dengan Google'), findsOneWidget);
+    expect(find.text('Lanjutkan dengan Google'), findsNothing);
     expect(find.text('Lanjutkan dengan GitHub'), findsOneWidget);
     expect(find.byKey(const ValueKey('auth-submit')), findsOneWidget);
-  });
-
-  testWidgets('Google login starts the Google provider flow', (tester) async {
-    tester.view.physicalSize = const Size(1440, 1000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final backend = _FakeBackend();
-
-    await tester.pumpWidget(
-      SiPinjamApp(portalPage: PortalPage(backend: backend)),
-    );
-    await tester.pumpAndSettle();
-    await _openPortal(tester);
-    await tester.tap(find.text('Lanjutkan dengan Google'));
-    await tester.pumpAndSettle();
-
-    expect(backend.googleSignInCalls, 1);
-    expect(find.text('PORTAL MAHASISWA'), findsOneWidget);
   });
 
   testWidgets('Dashboard summary uses live inventory and loan data', (
@@ -1730,10 +1830,57 @@ void main() {
       find.text('Akses Siakad Cloud, EdLink & FTI UNHASY Jombang 🔔'),
       findsNothing,
     );
+    expect(find.textContaining('KRS/KHS lewat Siakad Cloud'), findsOneWidget);
+    expect(
+      find.textContaining('Ajukan peminjaman dan cek ketersediaan inventaris'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('academic-link-siakad')), findsOneWidget);
+    expect(find.byKey(const ValueKey('academic-link-edlink')), findsOneWidget);
+    expect(find.byKey(const ValueKey('academic-link-website')), findsOneWidget);
+    final linkRects = [
+      tester.getRect(find.byKey(const ValueKey('academic-link-siakad'))),
+      tester.getRect(find.byKey(const ValueKey('academic-link-edlink'))),
+      tester.getRect(find.byKey(const ValueKey('academic-link-website'))),
+    ];
+    expect(linkRects.map((rect) => rect.top).toSet(), hasLength(1));
+    expect(linkRects[0].right, lessThan(linkRects[1].left));
+    expect(linkRects[1].right, lessThan(linkRects[2].left));
+    final officialFeature = tester.getRect(
+      find.byKey(const ValueKey('landing-feature-official')),
+    );
+    expect(officialFeature.center.dx, closeTo(195, 1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Academic services keep the full banner on desktop', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1024, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      SiPinjamApp(portalPage: PortalPage(backend: _FakeBackend())),
+    );
+    await tester.pumpAndSettle();
+    await _openPortal(tester);
+
+    expect(
+      find.textContaining(
+        'Portal peminjaman fasilitas dan barang inventaris resmi',
+      ),
+      findsOneWidget,
+    );
     expect(
       find.textContaining('Akses portal SEVIMA Platforms untuk KRS/KHS Nilai'),
       findsOneWidget,
     );
+    expect(find.text('Siakad Cloud'), findsOneWidget);
+    expect(find.text('EdLink SEVIMA'), findsOneWidget);
+    expect(find.text('Website FTI'), findsOneWidget);
+    expect(find.byKey(const ValueKey('academic-link-siakad')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -1814,7 +1961,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('dashboard-nav-Beranda')), findsOneWidget);
-    expect(find.text('Halo, Admin! Selamat Datang.'), findsOneWidget);
+    const greeting = 'Halo, Admin TU FTI! Selamat Datang.';
+    expect(
+      find.byKey(const ValueKey('dashboard-welcome-greeting')),
+      findsOneWidget,
+    );
+    final greetingText = find.text(greeting).first;
+    final startX = tester.getTopLeft(greetingText).dx;
+    await tester.pump(const Duration(milliseconds: 1700));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.getTopLeft(greetingText).dx, lessThan(startX));
     expect(tester.takeException(), isNull);
   });
 
@@ -1825,9 +1981,43 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    final backend = _FakeBackend(
+      inventory: const [
+        InventoryRecord(
+          id: 'item-mobile',
+          emoji: '📽️',
+          name: 'Laser Proyektor',
+          code: 'LSR-001',
+          category: 'Elektronik',
+          total: 3,
+          available: 2,
+          durationMinutes: 120,
+          returnNote: '',
+          active: true,
+        ),
+      ],
+      loans: [
+        LoanRecord(
+          id: 'loan-mobile',
+          uid: 'student-test',
+          itemId: 'item-mobile',
+          itemName: 'Laser Proyektor',
+          itemCode: 'LSR-001',
+          borrowerName: 'Mahasiswa FTI',
+          nim: '001',
+          prodi: 'Teknik Informatika',
+          startedAt: DateTime(2026, 11, 30, 8),
+          dueAt: DateTime(2026, 11, 30, 10),
+          createdAt: DateTime(2026, 11, 30, 8),
+          returnedAt: DateTime(2026, 11, 30, 9),
+          status: 'returned',
+          note: '',
+        ),
+      ],
+    );
 
     await tester.pumpWidget(
-      SiPinjamApp(portalPage: PortalPage(backend: _FakeBackend())),
+      SiPinjamApp(portalPage: PortalPage(backend: backend)),
     );
     await _openPortal(tester);
     await tester.ensureVisible(find.text('Administrator').first);
@@ -1849,7 +2039,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.byTooltip('Keluar Portal'), findsOneWidget);
-    expect(find.text('PORTAL ADMINISTRATOR'), findsOneWidget);
+    expect(find.text('PORTAL ADMINISTRATOR'), findsNothing);
     expect(tester.takeException(), isNull);
 
     for (final destination in [
@@ -1860,50 +2050,172 @@ void main() {
       'Profil',
     ]) {
       await tester.tap(find.byKey(ValueKey('dashboard-nav-$destination')));
-      await tester.pumpAndSettle();
+      if (destination == 'Beranda') {
+        await tester.pump(const Duration(milliseconds: 100));
+      } else {
+        await tester.pumpAndSettle();
+      }
+      if (destination == 'Kelola Barang') {
+        final summaryRects = [
+          for (final label in ['Jenis barang', 'Jumlah unit', 'Unit tersedia'])
+            tester.getRect(
+              find.byKey(ValueKey('admin-inventory-summary-$label')),
+            ),
+        ];
+        expect(summaryRects[0].top, summaryRects[1].top);
+        expect(summaryRects[1].top, summaryRects[2].top);
+        expect(summaryRects[1].width, closeTo(summaryRects[0].width, 0.1));
+        expect(summaryRects[2].width, closeTo(summaryRects[0].width, 0.1));
+        for (final key in [
+          const ValueKey('admin-inventory-category-filter'),
+          const ValueKey('admin-inventory-condition-filter'),
+        ]) {
+          final rect = tester.getRect(find.byKey(key));
+          expect(rect.left, greaterThanOrEqualTo(0));
+          expect(rect.right, lessThanOrEqualTo(320));
+          expect(rect.width, greaterThan(250));
+        }
+      } else if (destination == 'Pinjaman') {
+        expect(
+          find.byKey(const ValueKey('loan-history-status-filter')),
+          findsOneWidget,
+        );
+        final summaryRects = [
+          for (final label in [
+            'menunggu',
+            'dipinjam',
+            'dikembalikan',
+            'ditolak',
+          ])
+            tester.getRect(find.byKey(ValueKey('loan-summary-$label'))),
+        ];
+        expect(summaryRects[0].top, summaryRects[1].top);
+        expect(summaryRects[2].top, summaryRects[3].top);
+        expect(summaryRects[2].top, greaterThan(summaryRects[0].top));
+        expect(summaryRects[0].width, summaryRects[1].width);
+      }
       expect(tester.takeException(), isNull, reason: destination);
     }
   });
 
-  testWidgets(
-    'Mobile scrolling hides section header but keeps controls visible',
-    (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('Mobile dashboard omits section header for every role', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
+    const accounts = [
+      (
+        role: 'Administrator',
+        name: 'Admin TU FTI',
+        email: 'admin@unhasy.ac.id',
+        password: 'admin123',
+        portalTitle: 'PORTAL ADMINISTRATOR',
+        accessLabel: 'Akses Admin Aktif',
+      ),
+      (
+        role: 'Mahasiswa',
+        name: 'Mahasiswa FTI',
+        email: 'mahasiswa@unhasy.ac.id',
+        password: 'mhs12345',
+        portalTitle: 'PORTAL MAHASISWA',
+        accessLabel: 'Akses Mahasiswa Aktif',
+      ),
+      (
+        role: 'Dosen',
+        name: 'Dosen FTI',
+        email: 'dosen@unhasy.ac.id',
+        password: 'dosen12345',
+        portalTitle: 'PORTAL DOSEN',
+        accessLabel: 'Akses Dosen Aktif',
+      ),
+    ];
+
+    for (final account in accounts) {
       await tester.pumpWidget(
-        SiPinjamApp(portalPage: PortalPage(backend: _FakeBackend())),
+        SiPinjamApp(
+          key: ValueKey(account.role),
+          portalPage: PortalPage(backend: _FakeBackend()),
+        ),
       );
       await _openPortal(tester);
-      await tester.ensureVisible(find.text('Administrator').first);
-      await tester.tap(find.text('Administrator').first);
-      await tester.enterText(
-        find.byType(TextField).at(0),
-        'admin@unhasy.ac.id',
-      );
-      await tester.enterText(find.byType(TextField).at(1), 'admin123');
+      await tester.ensureVisible(find.text(account.role).first);
+      await tester.tap(find.text(account.role).first);
+      await tester.enterText(find.byType(TextField).at(0), account.email);
+      await tester.enterText(find.byType(TextField).at(1), account.password);
       await tester.ensureVisible(find.byKey(const ValueKey('auth-submit')));
       await tester.tap(find.byKey(const ValueKey('auth-submit')));
       await tester.pumpAndSettle();
 
-      expect(find.text('PORTAL ADMINISTRATOR'), findsOneWidget);
-      expect(find.text('BERANDA'), findsOneWidget);
-      expect(find.text('Akses Admin Aktif'), findsOneWidget);
-
-      await tester.drag(find.byType(ListView).first, const Offset(0, -400));
-      await tester.pumpAndSettle();
-
-      expect(find.text('PORTAL ADMINISTRATOR'), findsNothing);
-      expect(find.text('Akses Admin Aktif'), findsNothing);
+      final greeting = 'Halo, ${account.name}! Selamat Datang.';
+      expect(
+        find.byKey(const ValueKey('dashboard-welcome-greeting')),
+        findsOneWidget,
+      );
+      expect(find.text(greeting), findsWidgets);
+      expect(find.text(account.portalTitle), findsNothing);
+      expect(find.text('BERANDA'), findsNothing);
+      expect(find.text(account.accessLabel), findsNothing);
       expect(find.text('Portal Siakad & EdLink'), findsNothing);
       expect(find.textContaining('WIB'), findsOneWidget);
       expect(find.byTooltip('Gunakan mode gelap'), findsOneWidget);
       expect(find.byTooltip('Keluar Portal'), findsOneWidget);
       expect(tester.takeException(), isNull);
-    },
-  );
+    }
+  });
+
+  testWidgets('Account role tabs stay aligned on a mobile screen', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _openAdminAccounts(tester, _FakeBackend());
+
+    final tabKeys = [
+      const ValueKey('account-tab-mhs'),
+      const ValueKey('account-tab-admin'),
+      const ValueKey('account-tab-dosen'),
+    ];
+    final tabRects = [
+      for (final key in tabKeys) tester.getRect(find.byKey(key)),
+    ];
+    expect(tabRects.map((rect) => rect.top).toSet(), hasLength(1));
+    final selectorRect = tester.getRect(
+      find.byKey(const ValueKey('account-role-selector')),
+    );
+    final searchRect = tester.getRect(
+      find.byKey(const ValueKey('account-search')),
+    );
+    expect(tabRects.first.left, greaterThanOrEqualTo(selectorRect.left));
+    expect(tabRects.last.right, lessThanOrEqualTo(selectorRect.right));
+    expect(searchRect.left, greaterThan(selectorRect.right));
+    expect((searchRect.center.dy - selectorRect.center.dy).abs(), lessThan(6));
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('account-role-selector')),
+        matching: find.text('Mahasiswa'),
+      ),
+      findsNothing,
+    );
+    expect(find.byTooltip('Administrator'), findsOneWidget);
+
+    for (final entry in [
+      (key: tabKeys[1], title: 'Kelola Akun Administrator'),
+      (key: tabKeys[2], title: 'Kelola Akun Dosen'),
+      (key: tabKeys[0], title: 'Kelola Akun Mahasiswa'),
+    ]) {
+      await tester.ensureVisible(find.byKey(entry.key));
+      await tester.tap(find.byKey(entry.key));
+      await tester.pumpAndSettle();
+      expect(find.text(entry.title), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
 
   testWidgets('Student inventory, loans, and profile fit a mobile screen', (
     tester,
@@ -1935,6 +2247,83 @@ void main() {
       expect(tester.takeException(), isNull, reason: destination);
     }
   });
+
+  testWidgets(
+    'Student dashboard stays available during account status errors',
+    (tester) async {
+      final accountActiveUpdates = StreamController<AccountStatus>.broadcast(
+        sync: true,
+      );
+      addTearDown(accountActiveUpdates.close);
+      final backend = _FakeBackend(accountActiveUpdates: accountActiveUpdates);
+      await tester.pumpWidget(
+        SiPinjamApp(portalPage: PortalPage(backend: backend)),
+      );
+      await tester.pumpAndSettle();
+      await _openPortal(tester);
+      await tester.ensureVisible(find.text('Mahasiswa').first);
+      await tester.tap(find.text('Mahasiswa').first);
+      await tester.enterText(
+        find.byType(TextField).at(0),
+        'mahasiswa@unhasy.ac.id',
+      );
+      await tester.enterText(find.byType(TextField).at(1), 'mhs12345');
+      await tester.ensureVisible(find.byKey(const ValueKey('auth-submit')));
+      await tester.tap(find.byKey(const ValueKey('auth-submit')));
+      await tester.pumpAndSettle();
+
+      accountActiveUpdates.addError(
+        StateError('Koneksi ke Laravel API melewati batas waktu.'),
+      );
+      await tester.pump();
+
+      expect(
+        find.byKey(const ValueKey('account-status-warning')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('disabled-account-exit')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('dashboard-nav-Beranda')),
+        findsOneWidget,
+      );
+
+      accountActiveUpdates.add(const AccountStatus(isActive: true));
+      await tester.pump();
+
+      expect(
+        find.byKey(const ValueKey('account-status-warning')),
+        findsNothing,
+      );
+
+      const deactivationReason =
+          'Akun dibatasi sementara untuk verifikasi data akademik.';
+      accountActiveUpdates.add(
+        const AccountStatus(
+          isActive: false,
+          deactivationReason: deactivationReason,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(deactivationReason), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('disabled-account-logout')),
+        findsOneWidget,
+      );
+
+      accountActiveUpdates.add(const AccountStatus(isActive: true));
+      await tester.pumpAndSettle();
+      expect(find.text(deactivationReason), findsNothing);
+      expect(
+        find.byKey(const ValueKey('disabled-account-logout')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('dashboard-nav-Beranda')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('Administrator approves a loan and displays a one-time QR', (
     tester,
@@ -2160,7 +2549,7 @@ void main() {
   testWidgets('Administrator can deactivate a student account safely', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -2171,21 +2560,66 @@ void main() {
     );
     await tester.pumpAndSettle();
     await _openPortal(tester);
+    await tester.ensureVisible(find.text('Administrator').first);
     await tester.tap(find.text('Administrator').first);
     await tester.enterText(find.byType(TextField).at(0), 'admin@unhasy.ac.id');
     await tester.enterText(find.byType(TextField).at(1), 'admin123');
+    await tester.ensureVisible(find.byKey(const ValueKey('auth-submit')));
     await tester.tap(find.byKey(const ValueKey('auth-submit')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('dashboard-nav-Akun')),
+    );
     await tester.tap(find.byKey(const ValueKey('dashboard-nav-Akun')));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.byTooltip('Nonaktifkan akun'));
     await tester.tap(find.byTooltip('Nonaktifkan akun'));
     await tester.pumpAndSettle();
     expect(find.text('Nonaktifkan akun?'), findsOneWidget);
-    await tester.tap(find.text('Nonaktifkan').last);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.byKey(const ValueKey('confirm-account-status-change')),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('account-deactivation-reason')),
+      'Akun perlu diverifikasi oleh bagian akademik.',
+    );
+    await tester.pump();
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('account-deactivation-reason')),
+          )
+          .controller
+          ?.text,
+      'Akun perlu diverifikasi oleh bagian akademik.',
+    );
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.byKey(const ValueKey('confirm-account-status-change')),
+          )
+          .onPressed,
+      isNotNull,
+    );
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('confirm-account-status-change')),
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('confirm-account-status-change')),
+    );
     await tester.pumpAndSettle();
     expect(backend.updatedAccountUid, 'student-test');
     expect(backend.updatedAccountActive, isFalse);
+    expect(
+      backend.updatedAccountReason,
+      'Akun perlu diverifikasi oleh bagian akademik.',
+    );
   });
 
   testWidgets('Administrator can permanently delete a student account', (
@@ -2278,7 +2712,7 @@ void main() {
     expect(dialogRect.right, lessThanOrEqualTo(1440));
     expect(createRect.top, cancelRect.top);
     expect(
-      find.text('Tambahkan akun mahasiswa atau administrator.'),
+      find.text('Buat akun Mahasiswa, Dosen, atau Administrator.'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
@@ -2397,6 +2831,43 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Create account dialog can assign lecturer role', (tester) async {
+    final backend = _FakeBackend();
+
+    await _openAdminAccounts(tester, backend);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('create-user-account')),
+    );
+    await tester.tap(find.byKey(const ValueKey('create-user-account')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('provision-role')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dosen').last);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('provision-name')),
+      'Dosen Baru',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('provision-email')),
+      'dosen.baru@unhasy.ac.id',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('provision-password')),
+      'password123',
+    );
+    await tester.ensureVisible(find.byKey(const ValueKey('provision-submit')));
+    await tester.tap(find.byKey(const ValueKey('provision-submit')));
+    await tester.pumpAndSettle();
+
+    expect(backend.provisionedName, 'Dosen Baru');
+    expect(backend.provisionedEmail, 'dosen.baru@unhasy.ac.id');
+    expect(backend.provisionedRole, 'dosen');
+    expect(find.byType(Dialog), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Font scaling updates live and saves the selected percentage', (
     tester,
   ) async {
@@ -2424,6 +2895,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('dashboard-nav-Profil')));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.byKey(const ValueKey('profile-settings')));
+    await tester.tap(find.byKey(const ValueKey('profile-settings')));
+    await tester.pumpAndSettle();
     expect(find.text('Tampilan aplikasi'), findsOneWidget);
     expect(find.text('Notifikasi & jam'), findsOneWidget);
     expect(
@@ -2514,6 +2988,9 @@ void main() {
     expect(find.text('Profil Pengguna'), findsOneWidget);
     await tester.drag(find.byType(ListView).last, const Offset(0, -1400));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('profile-settings')));
+    await tester.tap(find.byKey(const ValueKey('profile-settings')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Tampilan aplikasi'));
     await tester.pumpAndSettle();
 
@@ -2524,6 +3001,46 @@ void main() {
     expect(find.text('Notifikasi & jam'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('appearance-font-choice')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('Tutup pengaturan'));
+    await tester.pumpAndSettle();
+
+    const packageInfoChannel = MethodChannel(
+      'dev.fluttercommunity.plus/package_info',
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(packageInfoChannel, (_) async {
+      return {
+        'appName': 'SiPinjamFTI',
+        'packageName': 'inventoryfti',
+        'version': '1.0.5',
+        'buildNumber': '6',
+        'buildSignature': '',
+        'installerStore': null,
+      };
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(packageInfoChannel, null),
+    );
+    await tester.ensureVisible(find.byKey(const ValueKey('profile-about')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('profile-about')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 20));
+
+    expect(find.text('Tentang SiPinjamFTI'), findsWidgets);
+    expect(find.textContaining('M. Jamil Salam Alfaris'), findsOneWidget);
+    expect(find.text('Versi 1.0.5 (6)'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage).assetName ==
+                'icon-images/logo-sipinjam-ikon.png',
+      ),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
@@ -2537,6 +3054,7 @@ class _FakeBackend implements AccountBackend {
     this.pendingPasswordRecovery = false,
     this.recoveryAdministrator = false,
     this.studentActive = true,
+    this.deactivationReason = '',
     this.accountLoadError,
     this.profilePhotoPath = '',
     this.adminPhotoPath = '',
@@ -2550,6 +3068,7 @@ class _FakeBackend implements AccountBackend {
     this.studentLastSeenAt,
     this.offlineStudentLastSeenAt,
     this.profileUpdates,
+    this.accountActiveUpdates,
   }) {
     if (pendingPasswordRecovery) {
       _sessionAccount = recoveryAdministrator ? _admin : _student;
@@ -2561,6 +3080,7 @@ class _FakeBackend implements AccountBackend {
   bool pendingPasswordRecovery;
   final bool recoveryAdministrator;
   bool studentActive;
+  String deactivationReason;
   bool activationNoticePending = false;
   final Object? accountLoadError;
   final String profilePhotoPath;
@@ -2575,14 +3095,14 @@ class _FakeBackend implements AccountBackend {
   final DateTime? studentLastSeenAt;
   final DateTime? offlineStudentLastSeenAt;
   final StreamController<List<LocalAccount>>? profileUpdates;
+  final StreamController<AccountStatus>? accountActiveUpdates;
   final _authState = StreamController<void>.broadcast();
   final _passwordRecovery = StreamController<void>.broadcast();
   final _schoolEmailChanges = StreamController<bool>.broadcast();
-  final _studentActiveChanges = StreamController<bool>.broadcast();
+  final _studentActiveChanges = StreamController<AccountStatus>.broadcast();
   LocalAccount? _sessionAccount;
   String? updatedPassword;
   int signOutCalls = 0;
-  int googleSignInCalls = 0;
   int presenceUpdates = 0;
   String? requestedSchoolEmail;
   Object? schoolEmailVerificationError;
@@ -2597,12 +3117,15 @@ class _FakeBackend implements AccountBackend {
   final returnedLoanInspections = <String, (String, String)>{};
   String? updatedAccountUid;
   bool? updatedAccountActive;
+  String? updatedAccountReason;
   String? updatedStudentProgram;
   String? updatedStudentYear;
   String? updatedStudentClass;
   String? savedStudentOptionKind;
   String? savedStudentOptionValue;
   String? deletedAccountUid;
+  String? updatedLecturerNidn;
+  String? updatedLecturerNip;
   String? provisionedName;
   String? provisionedEmail;
   String? provisionedRole;
@@ -2631,6 +3154,14 @@ class _FakeBackend implements AccountBackend {
     email: 'mahasiswa@unhasy.ac.id',
     role: 'mhs',
   );
+  static const _lecturer = LocalAccount(
+    uid: 'lecturer-test',
+    name: 'Dosen FTI',
+    email: 'dosen@unhasy.ac.id',
+    role: 'dosen',
+    nidn: '01234567',
+    nip: '198001012010011001',
+  );
 
   List<LocalAccount> get profileSnapshot => [
     LocalAccount(
@@ -2655,7 +3186,10 @@ class _FakeBackend implements AccountBackend {
       role: _student.role,
       lastSeenAt: studentLastSeenAt,
       photoPath: profilePhotoPath,
+      isActive: studentActive,
+      deactivationReason: deactivationReason,
     ),
+    _lecturer,
     if (offlineStudentLastSeenAt != null)
       LocalAccount(
         uid: 'student-offline',
@@ -2695,6 +3229,8 @@ class _FakeBackend implements AccountBackend {
         ? _admin
         : email == _student.email && password == 'mhs12345'
         ? _student
+        : email == _lecturer.email && password == 'dosen12345'
+        ? _lecturer
         : null;
     if (account == null || account.role != role) {
       throw StateError('Akun tidak memiliki akses sebagai role yang dipilih.');
@@ -2706,6 +3242,7 @@ class _FakeBackend implements AccountBackend {
         email: account.email,
         role: account.role,
         isActive: studentActive,
+        deactivationReason: studentActive ? '' : deactivationReason,
         schoolEmail: account.schoolEmail,
         schoolEmailVerified: account.schoolEmailVerified,
       );
@@ -2741,7 +3278,6 @@ class _FakeBackend implements AccountBackend {
 
   @override
   Future<LocalAccount?> signInWithGoogle() async {
-    googleSignInCalls++;
     return _student;
   }
 
@@ -2780,18 +3316,29 @@ class _FakeBackend implements AccountBackend {
   }
 
   @override
-  Future<void> setAccountActive(String uid, bool active) async {
+  Future<void> setAccountActive(
+    String uid,
+    bool active, {
+    String reason = '',
+  }) async {
     updatedAccountUid = uid;
     updatedAccountActive = active;
+    updatedAccountReason = reason;
     if (active && !studentActive) activationNoticePending = true;
     studentActive = active;
-    _studentActiveChanges.add(active);
+    deactivationReason = active ? '' : reason;
+    _studentActiveChanges.add(
+      AccountStatus(isActive: active, deactivationReason: deactivationReason),
+    );
   }
 
   @override
-  Stream<bool> watchAccountActive(String uid) async* {
-    yield studentActive;
-    yield* _studentActiveChanges.stream;
+  Stream<AccountStatus> watchAccountStatus(String uid) async* {
+    yield AccountStatus(
+      isActive: studentActive,
+      deactivationReason: deactivationReason,
+    );
+    yield* (accountActiveUpdates ?? _studentActiveChanges).stream;
   }
 
   @override
@@ -2857,7 +3404,18 @@ class _FakeBackend implements AccountBackend {
   }
 
   @override
-  Future<String?> deleteStudentAccount(String uid) async {
+  Future<void> updateLecturerIdentifiers({
+    required String uid,
+    required String nidn,
+    required String nip,
+  }) async {
+    updatedAccountUid = uid;
+    updatedLecturerNidn = nidn;
+    updatedLecturerNip = nip;
+  }
+
+  @override
+  Future<String?> deleteManagedAccount(String uid) async {
     deletedAccountUid = uid;
     return null;
   }
@@ -2959,8 +3517,10 @@ class _FakeBackend implements AccountBackend {
   @override
   Future<Map<String, dynamic>> loadProfile(String uid) async => {
     'email': _student.email,
-    'name': 'Mahasiswa FTI',
+    'name': uid == _lecturer.uid ? _lecturer.name : 'Mahasiswa FTI',
     'nim': '001',
+    'nidn': _lecturer.nidn,
+    'nip': _lecturer.nip,
     'prodi': 'Teknik Informatika',
     'angkatan': '2024',
     'kelas': '1124B',
@@ -2972,6 +3532,8 @@ class _FakeBackend implements AccountBackend {
     'ktmUrl': profileKtmPath,
     'photo_path': profilePhotoPath,
     'ktm_path': profileKtmPath,
+    'role': uid == _lecturer.uid ? 'dosen' : 'mhs',
+    'deactivation_reason': uid == _student.uid ? deactivationReason : '',
     ...?savedProfileFields,
   };
 

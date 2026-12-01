@@ -71,6 +71,13 @@ class ApiDocumentationTest extends TestCase
         $this->assertArrayHasKey('/v1/audit-logs', $specification['paths']);
         $this->assertArrayHasKey('/v1/inventory', $specification['paths']);
         $this->assertArrayHasKey('/v1/loans', $specification['paths']);
+        $this->assertArrayHasKey('/v1/profiles/{uid}/lecturer-identifiers', $specification['paths']);
+        $lecturerIdentifiers = $specification['components']['schemas']['LecturerIdentifiers'];
+        $this->assertSame(['nidn', 'nip'], $lecturerIdentifiers['required']);
+        $this->assertSame(
+            '#/components/requestBodies/LecturerIdentifiers',
+            $specification['paths']['/v1/profiles/{uid}/lecturer-identifiers']['put']['requestBody']['$ref'],
+        );
         $inventoryInput = $specification['components']['schemas']['InventoryInput'];
         $this->assertContains('condition_status', $inventoryInput['required']);
         $this->assertSame(
@@ -96,6 +103,12 @@ class ApiDocumentationTest extends TestCase
             1000,
             $returnInspection['properties']['inspection_note']['maxLength'],
         );
+        $accountActive = $specification['components']['schemas']['AccountActive'];
+        $this->assertContains('active', $accountActive['required']);
+        $this->assertSame(
+            500,
+            $accountActive['properties']['reason']['maxLength'],
+        );
         $this->assertSame(
             '#/components/requestBodies/LoanReturnInspection',
             $specification['paths']['/v1/loans/{id}/returned']['patch']['requestBody']['$ref'],
@@ -106,7 +119,7 @@ class ApiDocumentationTest extends TestCase
                 $path,
                 array_flip(['get', 'post', 'put', 'patch', 'delete']),
             )));
-        $this->assertSame(31, $documentedOperations);
+        $this->assertSame(32, $documentedOperations);
 
         foreach (app('router')->getRoutes() as $route) {
             $uri = $route->uri();

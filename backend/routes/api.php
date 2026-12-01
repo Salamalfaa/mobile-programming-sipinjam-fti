@@ -25,11 +25,14 @@ Route::get('/health', static function (): JsonResponse {
 
         $readiness = $connection->selectOne(<<<'SQL'
             select (
-                (select count(distinct column_name) = 3
+                (select count(distinct column_name) = 7
                  from information_schema.columns
                  where table_schema = 'public'
                    and table_name = 'profiles'
-                   and column_name in ('role', 'is_active', 'school_email_verified'))
+                   and column_name in (
+                       'role', 'is_active', 'school_email_verified', 'nidn', 'nip',
+                       'deactivation_reason', 'activation_notice_pending'
+                   ))
                 and
                 (select count(distinct column_name) = 3
                  from information_schema.columns
@@ -37,7 +40,7 @@ Route::get('/health', static function (): JsonResponse {
                    and table_name = 'inventory_items'
                    and column_name in ('available', 'active', 'condition_status'))
                 and
-                (select count(distinct column_name) = 4
+                (select count(distinct column_name) = 7
                  from information_schema.columns
                  where table_schema = 'public'
                    and table_name = 'loans'
@@ -45,9 +48,15 @@ Route::get('/health', static function (): JsonResponse {
                        'requested_use_date',
                        'requested_return_date',
                        'returned_condition_status',
-                       'return_inspection_note'
+                       'return_inspection_note',
+                       'borrower_role',
+                       'nidn',
+                       'nip'
                    ))
                 and to_regprocedure('public.request_loan(uuid,text,date,date)') is not null
+                and to_regprocedure('public.admin_update_lecturer_identifiers(uuid,text,text)') is not null
+                and to_regprocedure('public.set_profile_active(uuid,boolean,text)') is not null
+                and to_regprocedure('public.consume_activation_notice()') is not null
                 and to_regprocedure('public.mark_loan_returned(uuid,text,text)') is not null
                 and to_regprocedure('public.save_inventory_item(uuid,text,text,text,text,integer,integer,text,text,text)') is not null
                 and (select count(*) = 2
@@ -91,7 +100,9 @@ Route::prefix('v1')->middleware([
     Route::get('/profiles/{uid}', [ProfileController::class, 'profile']);
     Route::put('/profiles/{uid}', [ProfileController::class, 'updateProfile']);
     Route::put('/profiles/{uid}/preferences', [ProfileController::class, 'savePreferences']);
-    Route::get('/profiles/{uid}/active', [ProfileController::class, 'accountActive']);
+    Route::put('/profiles/{uid}/lecturer-identifiers', [ProfileController::class, 'updateLecturerIdentifiers']);
+    Route::get('/profiles/{uid}/active', [ProfileController::class, 'accountActive'])
+        ->name('profiles.active-status');
     Route::put('/accounts/{uid}/active', [ProfileController::class, 'setAccountActive']);
     Route::post('/presence', [ProfileController::class, 'recordPresence']);
     Route::post('/activation-notice/consume', [ProfileController::class, 'consumeActivationNotice']);

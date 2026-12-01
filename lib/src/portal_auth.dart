@@ -205,10 +205,6 @@ class _PortalPageState extends State<PortalPage> {
     await _continueWithSocialProvider('GitHub', _backend.signInWithGithub);
   }
 
-  Future<void> _continueWithGoogle() async {
-    await _continueWithSocialProvider('Google', _backend.signInWithGoogle);
-  }
-
   Future<void> _continueWithSocialProvider(
     String provider,
     Future<LocalAccount?> Function() signIn,
@@ -256,7 +252,11 @@ class _PortalPageState extends State<PortalPage> {
       _showSnackBar(
         context,
         'Kata sandi berhasil diperbarui. Anda masuk sebagai '
-        '${account.role == 'admin' ? 'Administrator' : 'Mahasiswa'}.',
+        '${switch (account.role) {
+          'admin' => 'Administrator',
+          'dosen' => 'Dosen',
+          _ => 'Mahasiswa',
+        }}.',
       );
     } catch (error) {
       if (mounted) {
@@ -418,7 +418,6 @@ class _PortalPageState extends State<PortalPage> {
           }),
           onSubmit: _submit,
           onGithub: _continueWithGithub,
-          onGoogle: _continueWithGoogle,
           onPasswordReset: _sendPasswordReset,
           authCardKey: _authCardKey,
         );
@@ -737,8 +736,8 @@ class _PasswordResetDialogState extends State<_PasswordResetDialog> {
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    'Masukkan email akun Administrator atau Mahasiswa. Jika '
-                    'email terdaftar, Supabase akan mengirim tautan aman untuk '
+                    'Masukkan email akun Anda pada setiap role. Jika email '
+                    'memang terdaftar, Sistem Sipinjam FTI ini akan mengirim tautan aman untuk '
                     'membuat kata sandi baru.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
@@ -746,6 +745,31 @@ class _PasswordResetDialogState extends State<_PasswordResetDialog> {
                       fontSize: 13,
                       height: 1.55,
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(7),
+                        child: Image.asset(
+                          'icon-images/logo-sipinjam-ikon.png',
+                          width: 24,
+                          height: 24,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      const Text(
+                        'powered by mjamilsalama',
+                        style: TextStyle(
+                          color: _textMuted,
+                          fontSize: 11,
+                          height: 1.2,
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 22),
                   TextFormField(

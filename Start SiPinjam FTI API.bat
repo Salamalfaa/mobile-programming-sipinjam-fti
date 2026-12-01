@@ -2,7 +2,26 @@
 setlocal EnableDelayedExpansion
 
 if /i "%~1"=="--open-admin-when-ready" goto :open_admin_when_ready
+if /i "%~1"=="--start-ngrok" goto :start_ngrok
+if /i "%~1"=="--run-api" goto :run_api
 
+where wt.exe >nul 2>nul
+if errorlevel 1 (
+    echo ERROR: Windows Terminal tidak ditemukan.
+    echo Pasang Windows Terminal untuk menjalankan API dan ngrok dalam dua tab.
+    pause
+    exit /b 1
+)
+
+wt.exe -w 0 new-tab --title "SiPinjam FTI API" powershell.exe -NoLogo -NoExit -Command "& '%~f0' --run-api" ; new-tab --title "SiPinjam FTI Ngrok" powershell.exe -NoLogo -NoExit -Command "& '%~f0' --start-ngrok"
+if errorlevel 1 (
+    echo ERROR: Gagal membuka tab API dan ngrok di Windows Terminal.
+    pause
+    exit /b 1
+)
+exit /b 0
+
+:run_api
 cd /d "%~dp0backend"
 
 if not exist "artisan" (
@@ -93,6 +112,38 @@ for /l %%i in (1,1,3) do (
 )
 echo ERROR: API dan database Laravel belum siap setelah beberapa percobaan; browser tidak dibuka.
 exit /b 1
+
+:start_ngrok
+where ngrok >nul 2>nul
+if errorlevel 1 (
+    echo ERROR: ngrok tidak ditemukan di PATH.
+    echo Instal ngrok dan buka ulang launcher ini.
+    pause
+    exit /b 1
+)
+
+echo Menunggu Laravel REST API dan database siap...
+for /l %%i in (1,1,60) do (
+    powershell -NoProfile -Command "try { $response = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8000/api/health' -TimeoutSec 2; $health = $response.Content | ConvertFrom-Json; if ($response.StatusCode -eq 200 -and $health.status -eq 'ok') { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>nul
+    if not errorlevel 1 goto :ngrok_api_ready
+    timeout /t 1 /nobreak >nul
+)
+echo ERROR: Laravel API tidak siap dalam 60 detik.
+echo Pastikan jendela server API tetap terbuka dan health check database berhasil.
+pause
+exit /b 1
+
+:ngrok_api_ready
+echo API siap. Menjalankan tunnel ngrok ke port 8000...
+echo Salin URL HTTPS pada baris Forwarding di terminal ini.
+echo Buka URL Forwarding untuk menuju portal admin secara otomatis.
+echo.
+ngrok http 8000
+set "ngrok_exit_code=%errorlevel%"
+echo.
+echo Proses ngrok berhenti dengan kode %ngrok_exit_code%.
+pause
+exit /b %ngrok_exit_code%
 
 :pgsql_unavailable
 echo ERROR: Ekstensi PHP pdo_pgsql tidak tersedia atau gagal dimuat.

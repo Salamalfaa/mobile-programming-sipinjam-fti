@@ -19,11 +19,10 @@ class PortalDashboard extends StatefulWidget {
 class _PortalDashboardState extends State<PortalDashboard> {
   int _selectedIndex = 0;
   final Set<String> _visitedDestinations = {'home'};
-  bool _mobileSectionHeaderVisible = true;
   List<InventoryRecord> _itemsList = [];
   StreamSubscription<List<InventoryRecord>>? _inventorySubscription;
   StreamSubscription<bool>? _schoolEmailSubscription;
-  StreamSubscription<bool>? _accountActiveSubscription;
+  StreamSubscription<AccountStatus>? _accountActiveSubscription;
   Timer? _presenceTimer;
   String? _inventoryError;
   bool _presenceWarningShown = false;
@@ -32,11 +31,13 @@ class _PortalDashboardState extends State<PortalDashboard> {
   bool _checkingSchoolEmail = true;
   String? _schoolEmailError;
   bool _accountActive = true;
+  String _deactivationReason = '';
   bool _disabledDialogOpen = false;
-  bool _activationDialogOpen = false;
   String? _accountStatusError;
 
   bool get _administrator => widget.account.role == 'admin';
+  bool get _student => widget.account.role == 'mhs';
+  bool get _lecturer => widget.account.role == 'dosen';
 
   void _selectDestination(int index) {
     final destinations = _destinations;
@@ -53,32 +54,31 @@ class _PortalDashboardState extends State<PortalDashboard> {
   void initState() {
     super.initState();
     _accountActive = widget.account.isActive;
+    _deactivationReason = widget.account.deactivationReason;
     if (!_administrator) {
       _accountActiveSubscription = widget.backend
-          .watchAccountActive(widget.account.uid)
+          .watchAccountStatus(widget.account.uid)
           .listen(
-            (active) {
+            (status) {
               if (!mounted) return;
               final wasActive = _accountActive;
               setState(() {
-                _accountActive = active;
+                _accountActive = status.isActive;
+                _deactivationReason = status.deactivationReason;
                 _accountStatusError = null;
               });
-              if (!active && wasActive) {
+              if (!status.isActive && wasActive) {
                 unawaited(_showDisabledAccountNotice());
-              } else if (active && !wasActive) {
+              } else if (status.isActive && !wasActive) {
                 if (_disabledDialogOpen) {
                   Navigator.of(context, rootNavigator: true).pop();
                 }
-                unawaited(_showActivationNotice());
-              } else if (active && widget.account.activationNoticePending) {
-                unawaited(_showActivationNotice());
+                unawaited(_consumeActivationNotice());
               }
             },
             onError: (Object error) {
               if (mounted) {
                 setState(() {
-                  _accountActive = false;
                   _accountStatusError = _authError(error);
                 });
               }
@@ -93,7 +93,7 @@ class _PortalDashboardState extends State<PortalDashboard> {
     }
     if (!_administrator && widget.account.activationNoticePending) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_showActivationNotice());
+        if (mounted) unawaited(_consumeActivationNotice());
       });
     }
     unawaited(_recordPresence());
@@ -110,10 +110,10 @@ class _PortalDashboardState extends State<PortalDashboard> {
       }
     });
     unawaited(_loadProfilePhoto());
-    if (_administrator) {
+    if (_administrator || _lecturer) {
       _schoolEmailVerified = true;
       _checkingSchoolEmail = false;
-    } else {
+    } else if (_student) {
       unawaited(_loadSchoolEmailStatus());
       _schoolEmailSubscription = widget.backend
           .watchVerifiedSchoolEmail(widget.account.uid)
@@ -223,68 +223,176 @@ class _PortalDashboardState extends State<PortalDashboard> {
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        icon: Icon(
-          Icons.person_off_rounded,
-          size: 38,
-          color: Theme.of(dialogContext).colorScheme.error,
-        ),
-        title: const Text('Akun mahasiswa dinonaktifkan'),
-        content: const Text(
-          'Akses akun ini sementara dihentikan oleh Administrator. Anda tidak '
-          'dapat menggunakan fitur aplikasi. Hubungi Administrator atau keluar '
-          'dari akun.',
-        ),
-        actions: [
-          FilledButton.icon(
-            key: const ValueKey('disabled-account-logout'),
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              widget.onLogout();
-            },
-            icon: const Icon(Icons.logout_rounded),
-            label: const Text('Keluar'),
+      builder: (dialogContext) {
+        final colors = Theme.of(dialogContext).colorScheme;
+        final roleName = _lecturer ? 'dosen' : 'mahasiswa';
+        final reason = _deactivationReason.trim();
+        return Dialog(
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 24,
           ),
-        ],
-      ),
+          backgroundColor: Colors.transparent,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 430,
+              maxHeight: MediaQuery.sizeOf(dialogContext).height * .82,
+            ),
+            child: Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: colors.error.withValues(alpha: .18)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: .18),
+                    blurRadius: 28,
+                    offset: const Offset(0, 14),
+                  ),
+                ],
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 68,
+                      height: 68,
+                      decoration: BoxDecoration(
+                        color: colors.errorContainer,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.lock_person_rounded,
+                        size: 34,
+                        color: colors.error,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.errorContainer.withValues(alpha: .6),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        'AKSES SEMENTARA DIHENTIKAN',
+                        style: TextStyle(
+                          color: colors.error,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: .7,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Akun $roleName dinonaktifkan',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(dialogContext).textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w900),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Administrator membatasi akses akun ini untuk sementara. '
+                      'Silakan hubungi Administrator jika membutuhkan bantuan.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: colors.errorContainer.withValues(alpha: .42),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: colors.error.withValues(alpha: .14),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.info_outline_rounded,
+                                size: 17,
+                                color: colors.error,
+                              ),
+                              const SizedBox(width: 7),
+                              Text(
+                                'ALASAN DARI ADMINISTRATOR',
+                                style: TextStyle(
+                                  color: colors.error,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: .5,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            reason.isEmpty
+                                ? 'Belum ada alasan yang dicantumkan.'
+                                : reason,
+                            style: TextStyle(
+                              color: colors.onSurface,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        key: const ValueKey('disabled-account-logout'),
+                        onPressed: () {
+                          Navigator.pop(dialogContext);
+                          widget.onLogout();
+                        },
+                        icon: const Icon(Icons.logout_rounded),
+                        label: const Text('Keluar dari akun'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                          backgroundColor: colors.error,
+                          foregroundColor: colors.onError,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
     _disabledDialogOpen = false;
   }
 
-  Future<void> _showActivationNotice() async {
-    if (_activationDialogOpen || !mounted || !_accountActive) return;
+  Future<void> _consumeActivationNotice() async {
+    if (!mounted || !_accountActive) return;
     try {
-      final shouldShow = await widget.backend.consumeActivationNotice();
-      if (!mounted || !shouldShow) return;
-      _activationDialogOpen = true;
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          icon: const Icon(
-            Icons.verified_user_rounded,
-            size: 38,
-            color: _emeraldAccent,
-          ),
-          title: const Text('Akun Anda sudah aktif'),
-          content: const Text(
-            'Administrator telah mengaktifkan kembali akun Anda. Semua fitur '
-            'mahasiswa kini dapat digunakan.',
-          ),
-          actions: [
-            FilledButton(
-              key: const ValueKey('account-reactivated-dismiss'),
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Lanjutkan'),
-            ),
-          ],
-        ),
-      );
-      _activationDialogOpen = false;
+      await widget.backend.consumeActivationNotice();
     } catch (error) {
       if (mounted) {
         _showSnackBar(
           context,
-          'Status aktivasi berhasil dimuat, tetapi notifikasi gagal diperiksa: '
+          'Status akun aktif, tetapi notifikasi gagal diperbarui: '
           '${_authError(error)}',
         );
       }
@@ -479,7 +587,7 @@ class _PortalDashboardState extends State<PortalDashboard> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_administrator && (!_accountActive || _accountStatusError != null)) {
+    if (!_administrator && !_accountActive) {
       return Scaffold(
         body: DecoratedBox(
           decoration: const BoxDecoration(
@@ -509,7 +617,7 @@ class _PortalDashboardState extends State<PortalDashboard> {
                       const SizedBox(height: 14),
                       Text(
                         _accountStatusError == null
-                            ? 'Akun mahasiswa dinonaktifkan'
+                            ? 'Akun ${_lecturer ? 'dosen' : 'mahasiswa'} dinonaktifkan'
                             : 'Status akun tidak dapat diperiksa',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.titleLarge
@@ -541,7 +649,9 @@ class _PortalDashboardState extends State<PortalDashboard> {
     }
     final destinations = _destinations;
     final selected = destinations[_selectedIndex];
-    final desktop = MediaQuery.sizeOf(context).width >= 1100;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final desktop = screenWidth >= 1100;
+    final mobile = screenWidth < 600;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Row(
@@ -551,6 +661,7 @@ class _PortalDashboardState extends State<PortalDashboard> {
               destinations: destinations,
               selectedIndex: _selectedIndex,
               administrator: _administrator,
+              role: widget.account.role,
               onSelected: _selectDestination,
             ),
           Expanded(
@@ -570,43 +681,62 @@ class _PortalDashboardState extends State<PortalDashboard> {
                       ),
                     ),
                   ),
-                  Padding(
-                    padding: EdgeInsets.zero,
-                    child: AnimatedSize(
-                      duration: const Duration(milliseconds: 240),
-                      curve: Curves.easeInOutCubic,
-                      alignment: Alignment.topCenter,
-                      child: AnimatedOpacity(
-                        duration: const Duration(milliseconds: 180),
-                        curve: Curves.easeOutCubic,
-                        opacity: desktop || _mobileSectionHeaderVisible ? 1 : 0,
-                        child: desktop || _mobileSectionHeaderVisible
-                            ? Padding(
-                                padding: EdgeInsets.fromLTRB(
-                                  desktop ? 28 : 20,
-                                  desktop ? 12 : 4,
-                                  desktop ? 28 : 20,
-                                  desktop ? 12 : 4,
-                                ),
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 1200,
-                                    ),
-                                    child: _DashboardSectionHeader(
-                                      administrator: _administrator,
-                                      destination: selected.label,
-                                      onOpenPortal: () =>
-                                          _showSevimaPortalDialog(context),
-                                    ),
-                                  ),
-                                ),
-                              )
-                            : const SizedBox.shrink(),
+                  if (!_administrator && _accountStatusError != null)
+                    Container(
+                      key: const ValueKey('account-status-warning'),
+                      width: double.infinity,
+                      margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.errorContainer,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.cloud_off_rounded,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onErrorContainer,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Status akun sementara tidak dapat diperiksa. '
+                              'Akses tetap tersedia dan pemeriksaan akan '
+                              'dicoba kembali otomatis. ($_accountStatusError)',
+                              style: TextStyle(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onErrorContainer,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
+                  if (!mobile)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        desktop ? 28 : 20,
+                        desktop ? 12 : 4,
+                        desktop ? 28 : 20,
+                        desktop ? 12 : 4,
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1200),
+                          child: _DashboardSectionHeader(
+                            administrator: _administrator,
+                            role: widget.account.role,
+                            destination: selected.label,
+                            onOpenPortal: () =>
+                                _showSevimaPortalDialog(context),
+                          ),
+                        ),
+                      ),
+                    ),
                   Expanded(
                     child: LayoutBuilder(
                       builder: (context, constraints) => Center(
@@ -617,54 +747,35 @@ class _PortalDashboardState extends State<PortalDashboard> {
                             padding: EdgeInsets.symmetric(
                               horizontal: desktop ? 28 : 18,
                             ),
-                            child: NotificationListener<ScrollNotification>(
-                              onNotification: (notification) {
-                                if (!desktop &&
-                                    notification.depth == 0 &&
-                                    notification is ScrollUpdateNotification) {
-                                  final shouldShow =
-                                      notification.metrics.pixels <= 8;
-                                  if (shouldShow !=
-                                      _mobileSectionHeaderVisible) {
-                                    setState(
-                                      () => _mobileSectionHeaderVisible =
-                                          shouldShow,
-                                    );
-                                  }
-                                }
-                                return false;
-                              },
-                              child: ScrollConfiguration(
-                                behavior: const _DashboardScrollBehavior(),
-                                child: IndexedStack(
-                                  index: _selectedIndex,
-                                  children: [
-                                    for (
-                                      var index = 0;
-                                      index < destinations.length;
-                                      index++
-                                    )
-                                      KeyedSubtree(
-                                        key: ValueKey(
-                                          'page-${destinations[index].id}',
-                                        ),
-                                        child: TickerMode(
-                                          enabled: index == _selectedIndex,
-                                          child:
-                                              _visitedDestinations.contains(
-                                                destinations[index].id,
-                                              )
-                                              ? _buildPage(
-                                                  context,
-                                                  index,
-                                                  active:
-                                                      index == _selectedIndex,
-                                                )
-                                              : const SizedBox.shrink(),
-                                        ),
+                            child: ScrollConfiguration(
+                              behavior: const _DashboardScrollBehavior(),
+                              child: IndexedStack(
+                                index: _selectedIndex,
+                                children: [
+                                  for (
+                                    var index = 0;
+                                    index < destinations.length;
+                                    index++
+                                  )
+                                    KeyedSubtree(
+                                      key: ValueKey(
+                                        'page-${destinations[index].id}',
                                       ),
-                                  ],
-                                ),
+                                      child: TickerMode(
+                                        enabled: index == _selectedIndex,
+                                        child:
+                                            _visitedDestinations.contains(
+                                              destinations[index].id,
+                                            )
+                                            ? _buildPage(
+                                                context,
+                                                index,
+                                                active: index == _selectedIndex,
+                                              )
+                                            : const SizedBox.shrink(),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                           ),
@@ -705,7 +816,7 @@ class _PortalDashboardState extends State<PortalDashboard> {
           },
         );
       case 'explore':
-        if (!_administrator && !_schoolEmailVerified) {
+        if (_student && !_schoolEmailVerified) {
           return _SchoolEmailRequiredPage(
             loading: _checkingSchoolEmail,
             error: _schoolEmailError,
@@ -734,7 +845,7 @@ class _PortalDashboardState extends State<PortalDashboard> {
           onShowQr: _showInventoryQr,
         );
       case 'loans':
-        if (!_administrator && !_schoolEmailVerified) {
+        if (_student && !_schoolEmailVerified) {
           return _SchoolEmailRequiredPage(
             loading: _checkingSchoolEmail,
             error: _schoolEmailError,
@@ -753,7 +864,7 @@ class _PortalDashboardState extends State<PortalDashboard> {
           active: active,
         );
       case 'confirm':
-        if (!_schoolEmailVerified) {
+        if (_student && !_schoolEmailVerified) {
           return _SchoolEmailRequiredPage(
             loading: _checkingSchoolEmail,
             error: _schoolEmailError,
@@ -790,18 +901,21 @@ class _PortalDashboardState extends State<PortalDashboard> {
 class _DashboardAccessActions extends StatelessWidget {
   const _DashboardAccessActions({
     required this.administrator,
+    required this.role,
     required this.onOpenPortal,
   });
 
   final bool administrator;
+  final String role;
   final VoidCallback onOpenPortal;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final desktop = MediaQuery.sizeOf(context).width > 600;
     final status = SizedBox(
       key: const ValueKey('dashboard-access-status'),
-      width: administrator ? 108 : 132,
+      width: desktop ? 154 : 132,
       height: 28,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -812,12 +926,16 @@ class _DashboardAccessActions extends StatelessWidget {
         ),
         alignment: Alignment.center,
         child: Text(
-          administrator ? 'Akses Admin Aktif' : 'Akses Mahasiswa Aktif',
+          administrator
+              ? 'Akses Admin Aktif'
+              : role == 'dosen'
+              ? 'Akses Dosen Aktif'
+              : 'Akses Mahasiswa Aktif',
           maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          softWrap: false,
           style: TextStyle(
             color: colors.primary,
-            fontSize: 9,
+            fontSize: desktop ? 10 : 9,
             fontWeight: FontWeight.w800,
           ),
         ),
@@ -825,7 +943,7 @@ class _DashboardAccessActions extends StatelessWidget {
     );
     final portal = SizedBox(
       key: const ValueKey('dashboard-portal-link'),
-      width: 146,
+      width: desktop ? 170 : 146,
       height: 28,
       child: ElevatedButton.icon(
         onPressed: onOpenPortal,
@@ -842,7 +960,7 @@ class _DashboardAccessActions extends StatelessWidget {
         style: ElevatedButton.styleFrom(
           backgroundColor: _bluePrimary,
           foregroundColor: Colors.white,
-          minimumSize: const Size(146, 28),
+          minimumSize: Size(desktop ? 170 : 146, 28),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: const EdgeInsets.symmetric(horizontal: 7),
           shape: RoundedRectangleBorder(
@@ -856,7 +974,7 @@ class _DashboardAccessActions extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) => Align(
         alignment: Alignment.centerRight,
-        child: constraints.maxWidth < 262
+        child: constraints.maxWidth < (desktop ? 330 : 262)
             ? Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -874,11 +992,13 @@ class _DashboardAccessActions extends StatelessWidget {
 class _DashboardSectionHeader extends StatelessWidget {
   const _DashboardSectionHeader({
     required this.administrator,
+    required this.role,
     required this.destination,
     required this.onOpenPortal,
   });
 
   final bool administrator;
+  final String role;
   final String destination;
   final VoidCallback onOpenPortal;
 
@@ -890,7 +1010,11 @@ class _DashboardSectionHeader extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          administrator ? 'PORTAL ADMINISTRATOR' : 'PORTAL MAHASISWA',
+          administrator
+              ? 'PORTAL ADMINISTRATOR'
+              : role == 'dosen'
+              ? 'PORTAL DOSEN'
+              : 'PORTAL MAHASISWA',
           style: TextStyle(
             color: colors.onSurface,
             fontSize: 14,
@@ -915,6 +1039,7 @@ class _DashboardSectionHeader extends StatelessWidget {
       builder: (context, constraints) {
         final actions = _DashboardAccessActions(
           administrator: administrator,
+          role: role,
           onOpenPortal: onOpenPortal,
         );
         if (constraints.maxWidth < 540) {
@@ -969,12 +1094,14 @@ class _DashboardSidebar extends StatelessWidget {
     required this.destinations,
     required this.selectedIndex,
     required this.administrator,
+    required this.role,
     required this.onSelected,
   });
 
   final List<_DashboardDestination> destinations;
   final int selectedIndex;
   final bool administrator;
+  final String role;
   final ValueChanged<int> onSelected;
 
   @override
@@ -1001,7 +1128,11 @@ class _DashboardSidebar extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
               child: Text(
-                administrator ? 'WORKSPACE ADMIN' : 'WORKSPACE MAHASISWA',
+                administrator
+                    ? 'WORKSPACE ADMIN'
+                    : role == 'dosen'
+                    ? 'WORKSPACE DOSEN'
+                    : 'WORKSPACE MAHASISWA',
                 style: const TextStyle(
                   color: _textMuted,
                   fontSize: 10,
@@ -1247,6 +1378,8 @@ class _DashboardHeader extends StatelessWidget {
                       Text(
                         administrator
                             ? 'Administrator · FTI UNHASY'
+                            : account.role == 'dosen'
+                            ? 'Dosen · FTI UNHASY'
                             : 'Mahasiswa · FTI UNHASY',
                         style: TextStyle(
                           color: colors.onSurfaceVariant,
@@ -1382,6 +1515,8 @@ class _NotificationBellState extends State<_NotificationBell> {
   List<LoanRecord> _loans = [];
   String? _error;
   bool _receivedInitialLoans = false;
+  bool _localNotificationsReady = false;
+  Future<void> _notificationSyncQueue = Future<void>.value();
   final Set<String> _knownLoanIds = {};
   final Map<String, String> _knownLoanStatuses = {};
   final Set<String> _seenDueSoonIds = {};
@@ -1390,6 +1525,7 @@ class _NotificationBellState extends State<_NotificationBell> {
   @override
   void initState() {
     super.initState();
+    unawaited(_prepareLocalNotifications());
     _subscription = widget.backend
         .watchLoans(widget.account)
         .listen(
@@ -1404,10 +1540,10 @@ class _NotificationBellState extends State<_NotificationBell> {
                         loan.status != 'rejected',
                   )
                   .toList();
-              final hasStatusUpdates = loans.any((loan) {
+              final updatedLoans = loans.where((loan) {
                 final previousStatus = _knownLoanStatuses[loan.id];
                 return previousStatus != null && previousStatus != loan.status;
-              });
+              }).toList();
               _knownLoanIds.addAll(loans.map((loan) => loan.id));
               _knownLoanStatuses.addEntries(
                 loans.map((loan) => MapEntry(loan.id, loan.status)),
@@ -1420,7 +1556,8 @@ class _NotificationBellState extends State<_NotificationBell> {
                 _seenOverdueIds.addAll(
                   _overdueFor(loans).map((loan) => loan.id),
                 );
-              } else if ((newTodayLoans.isNotEmpty || hasStatusUpdates) &&
+              } else if ((newTodayLoans.isNotEmpty ||
+                      updatedLoans.isNotEmpty) &&
                   _notificationsEnabled) {
                 _playNotificationSound();
               }
@@ -1428,6 +1565,16 @@ class _NotificationBellState extends State<_NotificationBell> {
                 _loans = loans;
                 _error = null;
               });
+              _queueLocalNotificationSync(loans);
+              if (!isInitialUpdate && _notificationsEnabled) {
+                final activityLoans = {
+                  for (final loan in newTodayLoans) loan.id: loan,
+                  for (final loan in updatedLoans) loan.id: loan,
+                }.values;
+                for (final loan in activityLoans) {
+                  unawaited(_showLocalLoanUpdate(loan));
+                }
+              }
             }
           },
           onError: (Object error) {
@@ -1440,6 +1587,113 @@ class _NotificationBellState extends State<_NotificationBell> {
         setState(() {});
       }
     });
+  }
+
+  Future<void> _prepareLocalNotifications() async {
+    final service = LoanLocalNotifications.instance;
+    if (!service.isSupported) return;
+    try {
+      await service.initialize();
+      if (!mounted) return;
+      _localNotificationsReady = true;
+      if (_notificationsEnabled) {
+        final granted = await service.requestPermission();
+        if (!granted && mounted) {
+          _showSnackBar(
+            context,
+            'Izinkan notifikasi SiPinjamFTI di Pengaturan Android agar '
+            'pengingat dapat muncul di ponsel.',
+          );
+        }
+      }
+      if (mounted) _queueLocalNotificationSync(_loans);
+    } catch (error, stackTrace) {
+      debugPrint('Gagal menyiapkan notifikasi peminjaman: $error\n$stackTrace');
+      if (mounted) {
+        _showSnackBar(
+          context,
+          'Notifikasi ponsel belum dapat disiapkan: $error',
+        );
+      }
+    }
+  }
+
+  void _queueLocalNotificationSync(List<LoanRecord> loans, {bool? enabled}) {
+    if (!_localNotificationsReady) return;
+    final accountLoans = List<LoanRecord>.of(loans);
+    final notificationsEnabled = enabled ?? _notificationsEnabled;
+    _notificationSyncQueue = _notificationSyncQueue
+        .then(
+          (_) => LoanLocalNotifications.instance.syncLoans(
+            account: widget.account,
+            loans: accountLoans,
+            enabled: notificationsEnabled,
+          ),
+        )
+        .catchError((Object error, StackTrace stackTrace) {
+          debugPrint(
+            'Gagal menyinkronkan pengingat peminjaman: $error\n$stackTrace',
+          );
+          if (mounted) {
+            _showSnackBar(
+              context,
+              'Pengingat peminjaman gagal diperbarui: $error',
+            );
+          }
+        });
+  }
+
+  Future<void> _showLocalLoanUpdate(LoanRecord loan) async {
+    try {
+      await LoanLocalNotifications.instance.showLoanUpdate(
+        account: widget.account,
+        loan: loan,
+      );
+    } catch (error, stackTrace) {
+      debugPrint(
+        'Gagal menampilkan notifikasi peminjaman: $error\n$stackTrace',
+      );
+      if (mounted) {
+        _showSnackBar(
+          context,
+          'Notifikasi status peminjaman gagal ditampilkan.',
+        );
+      }
+    }
+  }
+
+  Future<void> _setExternalNotificationsEnabled(bool enabled) async {
+    await _updateDisplaySettings(
+      context,
+      account: widget.account,
+      backend: widget.backend,
+      notificationsEnabled: enabled,
+    );
+    if (!mounted || !LoanLocalNotifications.instance.isSupported) return;
+
+    try {
+      final service = LoanLocalNotifications.instance;
+      await service.initialize();
+      _localNotificationsReady = true;
+      if (enabled) {
+        final granted = await service.requestPermission();
+        if (!granted && mounted) {
+          _showSnackBar(
+            context,
+            'Izin notifikasi belum diberikan. Aktifkan dari Pengaturan Android.',
+          );
+        }
+      }
+      _queueLocalNotificationSync(_loans, enabled: enabled);
+    } catch (error, stackTrace) {
+      debugPrint('Gagal mengubah notifikasi peminjaman: $error\n$stackTrace');
+      if (mounted) {
+        _showSnackBar(
+          context,
+          'Pengaturan notifikasi ponsel gagal diterapkan.',
+        );
+      }
+    }
   }
 
   @override
@@ -1639,17 +1893,13 @@ class _NotificationBellState extends State<_NotificationBell> {
                   SwitchListTile.adaptive(
                     key: const ValueKey('notification-setting-switch'),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                    title: const Text('Pengingat di aplikasi'),
+                    title: const Text('Notifikasi ponsel'),
                     subtitle: const Text(
-                      'Bunyikan peringatan saat ada status baru atau tenggat mendekat.',
+                      'Tampilkan pembaruan status dan pengingat sebelum, saat, '
+                      'serta setelah batas pengembalian.',
                     ),
                     value: settings.notificationsEnabled,
-                    onChanged: (enabled) => _updateDisplaySettings(
-                      dialogContext,
-                      account: widget.account,
-                      backend: widget.backend,
-                      notificationsEnabled: enabled,
-                    ),
+                    onChanged: _setExternalNotificationsEnabled,
                   ),
                   const Divider(height: 16),
                   Expanded(
@@ -1688,7 +1938,7 @@ class _NotificationBellState extends State<_NotificationBell> {
                                       ? loan.dueAt
                                       : loan.createdAt);
                               final subtitle = widget.account.role == 'admin'
-                                  ? '${loan.borrowerName} · NIM ${loan.nim}\n'
+                                  ? '${loan.borrowerName} · ${_loanBorrowerIdentity(loan)}\n'
                                         '${_notificationMessage(loan)}'
                                   : _notificationMessage(loan);
                               return Container(
@@ -2256,6 +2506,7 @@ class _DashboardHomeState extends State<_DashboardHome>
   StreamSubscription<List<LocalAccount>>? _profileSubscription;
   List<LoanRecord> _loans = [];
   int _studentCount = 0;
+  int _lecturerCount = 0;
   int _administratorCount = 0;
   String? _loansError;
   String? _profilesError;
@@ -2290,6 +2541,9 @@ class _DashboardHomeState extends State<_DashboardHome>
             setState(() {
               _studentCount = profiles
                   .where((profile) => profile.role == 'mhs')
+                  .length;
+              _lecturerCount = profiles
+                  .where((profile) => profile.role == 'dosen')
                   .length;
               _administratorCount = profiles
                   .where((profile) => profile.role == 'admin')
@@ -2361,7 +2615,10 @@ class _DashboardHomeState extends State<_DashboardHome>
 
   @override
   Widget build(BuildContext context) {
-    final firstName = widget.account.name.trim().split(' ').first;
+    final displayName = widget.account.name.trim().replaceAll(
+      RegExp(r'\s+'),
+      ' ',
+    );
     final wide = MediaQuery.sizeOf(context).width > 850;
     final activeLoans = _loans
         .where((loan) => loan.status == 'active')
@@ -2400,6 +2657,12 @@ class _DashboardHomeState extends State<_DashboardHome>
               icon: Icons.groups_2_rounded,
               color: _purpleAccent,
             ),
+            _StatData(
+              title: 'Akun Dosen',
+              value: '$_lecturerCount',
+              icon: Icons.badge_outlined,
+              color: _emeraldAccent,
+            ),
           ]
         : [
             _StatData(
@@ -2436,7 +2699,8 @@ class _DashboardHomeState extends State<_DashboardHome>
           end: .58,
           child: _HeroBanner(
             administrator: widget.administrator,
-            firstName: firstName,
+            lecturer: widget.account.role == 'dosen',
+            displayName: displayName.isEmpty ? 'Pengguna' : displayName,
             onExplore: () =>
                 widget.onNavigate(widget.administrator ? 'loans' : 'explore'),
             onManage: () =>
@@ -2486,6 +2750,7 @@ class _DashboardHomeState extends State<_DashboardHome>
             child: _AccountDistributionCard(
               administratorCount: _administratorCount,
               studentCount: _studentCount,
+              lecturerCount: _lecturerCount,
             ),
           ),
           const SizedBox(height: 20),
@@ -2496,9 +2761,11 @@ class _DashboardHomeState extends State<_DashboardHome>
           child: _StatusStrip(
             title: widget.administrator
                 ? 'Pusat pengelolaan administrator'
+                : widget.account.role == 'dosen'
+                ? 'Ruang layanan dosen'
                 : 'Ruang layanan mahasiswa',
             detail: widget.administrator
-                ? 'Kelola inventaris, peminjaman, dan akun mahasiswa melalui akses administrator.'
+                ? 'Kelola inventaris, peminjaman, serta akun mahasiswa dan dosen melalui akses administrator.'
                 : 'Jelajahi inventaris, ajukan peminjaman, dan pantau tenggat pengembalian.',
           ),
         ),
@@ -2598,13 +2865,15 @@ class _DashboardHomeState extends State<_DashboardHome>
 class _HeroBanner extends StatelessWidget {
   const _HeroBanner({
     required this.administrator,
-    required this.firstName,
+    required this.lecturer,
+    required this.displayName,
     required this.onExplore,
     required this.onManage,
   });
 
   final bool administrator;
-  final String firstName;
+  final bool lecturer;
+  final String displayName;
   final VoidCallback onExplore;
   final VoidCallback onManage;
 
@@ -2647,8 +2916,9 @@ class _HeroBanner extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          Text(
-            'Halo, $firstName! Selamat Datang.',
+          _MarqueeText(
+            key: const ValueKey('dashboard-welcome-greeting'),
+            text: 'Halo, $displayName! Selamat Datang.',
             style: TextStyle(
               color: Colors.white,
               fontSize: compact ? 22 : 26,
@@ -2657,7 +2927,11 @@ class _HeroBanner extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Anda dapat menjelajahi barang inventaris Fakultas Teknologi Informasi UNHASY sekaligus mengelola data barang dan mahasiswa.',
+            administrator
+                ? 'Kelola inventaris, peminjaman, serta akun Mahasiswa dan Dosen dalam satu portal.'
+                : lecturer
+                ? 'Jelajahi inventaris, ajukan peminjaman, dan pantau status barang yang Anda gunakan.'
+                : 'Jelajahi inventaris, ajukan peminjaman, dan pantau tenggat pengembalian Anda.',
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.8),
               fontSize: 13,
@@ -2796,15 +3070,17 @@ class _AccountDistributionCard extends StatelessWidget {
   const _AccountDistributionCard({
     required this.administratorCount,
     required this.studentCount,
+    required this.lecturerCount,
   });
 
   final int administratorCount;
   final int studentCount;
+  final int lecturerCount;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final total = administratorCount + studentCount;
+    final total = administratorCount + studentCount + lecturerCount;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
@@ -2834,8 +3110,10 @@ class _AccountDistributionCard extends StatelessWidget {
                     painter: _AccountDonutPainter(
                       administratorCount: administratorCount,
                       studentCount: studentCount,
+                      lecturerCount: lecturerCount,
                       administratorColor: _bluePrimary,
                       studentColor: _purpleAccent,
+                      lecturerColor: _emeraldAccent,
                       trackColor: colors.surfaceContainerHighest,
                     ),
                   ),
@@ -2884,6 +3162,14 @@ class _AccountDistributionCard extends StatelessWidget {
                 count: studentCount,
                 color: _purpleAccent,
                 key: const ValueKey('overview-account-student'),
+              ),
+              const SizedBox(height: 12),
+              _AccountRoleLegend(
+                title: 'Dosen',
+                detail: 'Akun dosen terdaftar',
+                count: lecturerCount,
+                color: _emeraldAccent,
+                key: const ValueKey('overview-account-lecturer'),
               ),
             ],
           );
@@ -3037,15 +3323,19 @@ class _AccountDonutPainter extends CustomPainter {
   const _AccountDonutPainter({
     required this.administratorCount,
     required this.studentCount,
+    required this.lecturerCount,
     required this.administratorColor,
     required this.studentColor,
+    required this.lecturerColor,
     required this.trackColor,
   });
 
   final int administratorCount;
   final int studentCount;
+  final int lecturerCount;
   final Color administratorColor;
   final Color studentColor;
+  final Color lecturerColor;
   final Color trackColor;
 
   @override
@@ -3060,12 +3350,18 @@ class _AccountDonutPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     canvas.drawArc(arcBounds, 0, math.pi * 2, false, trackPaint);
 
-    final total = administratorCount + studentCount;
+    final total = administratorCount + studentCount + lecturerCount;
     if (total == 0) return;
 
-    final gap = total > 1 ? .07 : 0.0;
-    final availableSweep = math.pi * 2 - gap;
+    final roleCount = [
+      administratorCount,
+      studentCount,
+      lecturerCount,
+    ].where((count) => count > 0).length;
+    final gap = roleCount > 1 ? .07 : 0.0;
+    final availableSweep = math.pi * 2 - gap * roleCount;
     final adminSweep = availableSweep * administratorCount / total;
+    final studentSweep = availableSweep * studentCount / total;
     final arcPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth
@@ -3078,10 +3374,15 @@ class _AccountDonutPainter extends CustomPainter {
     }
     if (studentCount > 0) {
       arcPaint.color = studentColor;
+      canvas.drawArc(arcBounds, start, studentSweep, false, arcPaint);
+      start += studentSweep + gap;
+    }
+    if (lecturerCount > 0) {
+      arcPaint.color = lecturerColor;
       canvas.drawArc(
         arcBounds,
         start,
-        availableSweep - adminSweep,
+        availableSweep * lecturerCount / total,
         false,
         arcPaint,
       );
@@ -3092,8 +3393,10 @@ class _AccountDonutPainter extends CustomPainter {
   bool shouldRepaint(covariant _AccountDonutPainter oldDelegate) =>
       oldDelegate.administratorCount != administratorCount ||
       oldDelegate.studentCount != studentCount ||
+      oldDelegate.lecturerCount != lecturerCount ||
       oldDelegate.administratorColor != administratorColor ||
       oldDelegate.studentColor != studentColor ||
+      oldDelegate.lecturerColor != lecturerColor ||
       oldDelegate.trackColor != trackColor;
 }
 
@@ -3198,6 +3501,153 @@ class _StatusStrip extends StatelessWidget {
       ),
     );
   }
+}
+
+class _MarqueeText extends StatefulWidget {
+  const _MarqueeText({required this.text, required this.style, super.key});
+
+  final String text;
+  final TextStyle style;
+
+  @override
+  State<_MarqueeText> createState() => _MarqueeTextState();
+}
+
+class _MarqueeTextState extends State<_MarqueeText>
+    with SingleTickerProviderStateMixin {
+  static const _gap = 48.0;
+  static const _startDelay = Duration(milliseconds: 1200);
+
+  late final AnimationController _controller;
+  Timer? _startTimer;
+  double _cycleDistance = 0;
+  bool _scrolling = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 12),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _MarqueeText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text || oldWidget.style != widget.style) {
+      _stopMarquee();
+      _cycleDistance = 0;
+    }
+  }
+
+  void _startMarquee(double textWidth) {
+    final distance = textWidth + _gap;
+    if ((_cycleDistance - distance).abs() < .5 &&
+        (_scrolling || _startTimer != null)) {
+      return;
+    }
+
+    _cycleDistance = distance;
+    final durationMilliseconds = (distance / 28 * 1000)
+        .round()
+        .clamp(8000, 40000)
+        .toInt();
+    _controller.duration = Duration(milliseconds: durationMilliseconds);
+    // Let the greeting be read before the continuous scroll begins.
+    _startTimer = Timer(_startDelay, () {
+      _startTimer = null;
+      if (!mounted) return;
+      setState(() => _scrolling = true);
+      _controller.repeat();
+    });
+  }
+
+  void _stopMarquee() {
+    _startTimer?.cancel();
+    _startTimer = null;
+    if (_controller.isAnimating) _controller.stop();
+    if (_controller.value != 0) _controller.value = 0;
+    _scrolling = false;
+  }
+
+  @override
+  void dispose() {
+    _startTimer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: widget.style),
+          maxLines: 1,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout();
+        final needsMarquee =
+            !reduceMotion && painter.width > constraints.maxWidth;
+
+        if (!needsMarquee) {
+          _stopMarquee();
+        } else {
+          _startMarquee(painter.width);
+        }
+
+        final Widget content;
+        if (!needsMarquee) {
+          content = Text(widget.text, style: widget.style);
+        } else {
+          content = ClipRect(
+            child: SizedBox(
+              width: constraints.maxWidth,
+              height: painter.height + 2,
+              child: _scrolling
+                  ? AnimatedBuilder(
+                      animation: _controller,
+                      child: OverflowBox(
+                        alignment: Alignment.centerLeft,
+                        minWidth: 0,
+                        maxWidth: double.infinity,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _textCopy(),
+                            const SizedBox(width: _gap),
+                            _textCopy(),
+                          ],
+                        ),
+                      ),
+                      builder: (context, child) => Transform.translate(
+                        offset: Offset(-_controller.value * _cycleDistance, 0),
+                        child: child,
+                      ),
+                    )
+                  : Text(
+                      widget.text,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.fade,
+                      style: widget.style,
+                    ),
+            ),
+          );
+        }
+
+        return Semantics(
+          label: widget.text,
+          child: ExcludeSemantics(child: content),
+        );
+      },
+    );
+  }
+
+  Widget _textCopy() =>
+      Text(widget.text, maxLines: 1, softWrap: false, style: widget.style);
 }
 
 class _QuickActionCard extends StatelessWidget {

@@ -86,8 +86,8 @@ Deno.serve(async (request) => {
     console.error("Could not load account before deletion:", profileError);
     return jsonResponse({ error: "Data akun tidak dapat diperiksa." }, 500);
   }
-  if (!profile || profile.role !== "mhs") {
-    return jsonResponse({ error: "Akun mahasiswa tidak ditemukan." }, 404);
+  if (!profile || !["mhs", "dosen"].includes(profile.role)) {
+    return jsonResponse({ error: "Akun mahasiswa atau dosen tidak ditemukan." }, 404);
   }
 
   const { data: activeLoans, error: loansError } = await adminClient
@@ -108,7 +108,7 @@ Deno.serve(async (request) => {
 
   const { error: deleteError } = await adminClient.auth.admin.deleteUser(userId);
   if (deleteError) {
-    console.error("Could not delete student Auth user:", deleteError);
+    console.error("Could not delete managed Auth user:", deleteError);
     return jsonResponse({
       error: deleteError.message
               .toLowerCase()
@@ -126,7 +126,7 @@ Deno.serve(async (request) => {
       .from("student-documents")
       .remove(files);
     if (storageError) {
-      console.error("Could not remove deleted student's profile files:", storageError);
+      console.error("Could not remove deleted user's profile files:", storageError);
       return jsonResponse({
         deleted: true,
         warning: "Akun sudah dihapus, tetapi sebagian berkas profil perlu dibersihkan dari Storage.",

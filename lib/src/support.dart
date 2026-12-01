@@ -14,6 +14,21 @@ const _textMain = Color(0xFF0F172A);
 const _textMuted = Color(0xFF64748B);
 const _lineBorder = Color(0xFFE2E8F0);
 
+String _loanBorrowerIdentity(LoanRecord loan) {
+  if (loan.borrowerRole == 'dosen') {
+    final identifiers = [
+      if (loan.nidn.isNotEmpty) 'NIDN ${loan.nidn}',
+      if (loan.nip.isNotEmpty) 'NIP ${loan.nip}',
+    ];
+    return ['Dosen', ...identifiers].join(' · ');
+  }
+  final identifiers = [
+    if (loan.nim.isNotEmpty) 'NIM ${loan.nim}',
+    if (loan.prodi.isNotEmpty) loan.prodi,
+  ];
+  return ['Mahasiswa', ...identifiers].join(' · ');
+}
+
 final _mixSurface = ContextToken<Color>(
   (context) => Theme.of(context).colorScheme.surface,
 );

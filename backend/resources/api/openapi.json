@@ -190,7 +190,7 @@
       "get": {
         "tags": ["Profil"],
         "operationId": "getProfile",
-        "summary": "Ambil profil sendiri atau profil mahasiswa (admin)",
+        "summary": "Ambil profil sendiri atau profil mahasiswa/dosen (admin)",
         "responses": {
           "200": {
             "$ref": "#/components/responses/Success"
@@ -258,6 +258,38 @@
         }
       }
     },
+    "/v1/profiles/{uid}/lecturer-identifiers": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Uid"
+        }
+      ],
+      "put": {
+        "tags": ["Profil"],
+        "operationId": "updateLecturerIdentifiers",
+        "summary": "Ubah NIDN dan NIP dosen (admin)",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/LecturerIdentifiers"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
     "/v1/profiles/{uid}/active": {
       "parameters": [
         {
@@ -267,7 +299,7 @@
       "get": {
         "tags": ["Profil"],
         "operationId": "getAccountActiveStatus",
-        "summary": "Periksa status akun sendiri atau akun mahasiswa (admin)",
+        "summary": "Periksa status akun sendiri atau akun mahasiswa/dosen (admin)",
         "responses": {
           "200": {
             "$ref": "#/components/responses/Success"
@@ -293,7 +325,7 @@
       "put": {
         "tags": ["Profil"],
         "operationId": "setAccountActiveStatus",
-        "summary": "Aktifkan atau nonaktifkan akun mahasiswa (admin)",
+        "summary": "Aktifkan atau nonaktifkan akun mahasiswa/dosen (admin)",
         "requestBody": {
           "$ref": "#/components/requestBodies/AccountActive"
         },
@@ -603,7 +635,7 @@
       "post": {
         "tags": ["Peminjaman"],
         "operationId": "requestLoan",
-        "summary": "Ajukan peminjaman dengan QR barang (mahasiswa)",
+        "summary": "Ajukan peminjaman dengan QR barang (mahasiswa atau dosen)",
         "requestBody": {
           "$ref": "#/components/requestBodies/LoanRequest"
         },
@@ -627,7 +659,7 @@
       "post": {
         "tags": ["Peminjaman"],
         "operationId": "confirmLoanQr",
-        "summary": "Konfirmasi serah terima barang dengan QR (mahasiswa)",
+        "summary": "Konfirmasi serah terima barang dengan QR (mahasiswa atau dosen)",
         "requestBody": {
           "$ref": "#/components/requestBodies/QrToken"
         },
@@ -856,6 +888,16 @@
           }
         }
       },
+      "LecturerIdentifiers": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/LecturerIdentifiers"
+            }
+          }
+        }
+      },
       "Preferences": {
         "required": true,
         "content": {
@@ -1064,6 +1106,16 @@
             "type": "string",
             "maxLength": 40
           },
+          "nidn": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "Opsional; hanya untuk profil Dosen."
+          },
+          "nip": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "Opsional; hanya untuk profil Dosen."
+          },
           "prodi": {
             "type": "string",
             "maxLength": 100
@@ -1095,6 +1147,22 @@
           "prodi": "Informatika"
         }
       },
+      "LecturerIdentifiers": {
+        "type": "object",
+        "required": ["nidn", "nip"],
+        "properties": {
+          "nidn": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "Opsional; kirim string kosong jika tidak tersedia."
+          },
+          "nip": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "Opsional; kirim string kosong jika tidak tersedia."
+          }
+        }
+      },
       "Preferences": {
         "type": "object",
         "required": ["preferences"],
@@ -1111,6 +1179,11 @@
         "properties": {
           "active": {
             "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Wajib saat active bernilai false; dikosongkan saat akun diaktifkan kembali."
           }
         }
       },

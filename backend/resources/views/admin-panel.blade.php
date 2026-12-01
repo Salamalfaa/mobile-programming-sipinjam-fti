@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
     <title>Panel Administrator - SiPinjamFTI</title>
-    <link rel="stylesheet" href="{{ asset('css/admin-panel.css') }}">
+    <link rel="stylesheet" href="/css/admin-panel.css">
     <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.20.1/swagger-ui.css">
 </head>
 <body>
@@ -60,6 +60,21 @@
         </section>
     </div>
 
+    <dialog id="account-reason-dialog" class="account-reason-dialog" aria-labelledby="account-reason-title" aria-describedby="account-reason-description">
+        <form id="account-reason-form" method="dialog">
+            <p class="eyebrow">TINDAKAN ADMINISTRATOR</p>
+            <h2 id="account-reason-title">Nonaktifkan akun</h2>
+            <p id="account-reason-description" class="muted"></p>
+            <label for="account-reason">Alasan penonaktifan</label>
+            <textarea id="account-reason" name="reason" maxlength="500" rows="4" required></textarea>
+            <p id="account-reason-error" class="form-message" role="alert"></p>
+            <div class="form-actions">
+                <button class="button button-quiet" type="submit" value="cancel" formnovalidate>Batal</button>
+                <button class="button button-danger" type="submit" value="confirm">Nonaktifkan akun</button>
+            </div>
+        </form>
+    </dialog>
+
     <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
     <script>
         window.siPinjamAdminConfig = {
@@ -67,7 +82,7 @@
             publishableKey: @json(config('services.supabase.publishable_key')),
         };
     </script>
-    <script src="{{ asset('js/admin-panel.js') }}" defer></script>
+    <script src="/js/admin-panel.js" defer></script>
     <script src="https://unpkg.com/swagger-ui-dist@5.20.1/swagger-ui-bundle.js"></script>
 </body>
 </html>

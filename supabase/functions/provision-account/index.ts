@@ -79,7 +79,7 @@ Deno.serve(async (request) => {
   if (!name || name.length > 120) {
     return jsonResponse({ error: "Nama wajib diisi dan maksimal 120 karakter." }, 400);
   }
-  if (role !== "admin" && role !== "mhs") {
+  if (role !== "admin" && role !== "mhs" && role !== "dosen") {
     return jsonResponse({ error: "Role akun tidak valid." }, 400);
   }
 
@@ -99,13 +99,13 @@ Deno.serve(async (request) => {
     }, error?.status === 422 ? 409 : 400);
   }
 
-  const { error: profileError } = await adminClient.from("profiles").upsert({
+  const { error: profileSaveError } = await adminClient.from("profiles").upsert({
     id: data.user.id,
     email,
     name,
     role,
   });
-  if (profileError) {
+  if (profileSaveError) {
     await adminClient.auth.admin.deleteUser(data.user.id);
     return jsonResponse({ error: "Profil akun gagal disimpan." }, 500);
   }

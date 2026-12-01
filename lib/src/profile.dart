@@ -21,6 +21,8 @@ class _ProfilePageState extends State<_ProfilePage> {
   final _name = TextEditingController();
   final _schoolEmail = TextEditingController();
   final _nim = TextEditingController();
+  final _nidn = TextEditingController();
+  final _nip = TextEditingController();
   final _prodi = TextEditingController();
   final _angkatan = TextEditingController();
   final _kelas = TextEditingController();
@@ -45,6 +47,10 @@ class _ProfilePageState extends State<_ProfilePage> {
     'angkatan': [],
     'kelas': [],
   };
+
+  bool get _administrator => widget.account.role == 'admin';
+  bool get _student => widget.account.role == 'mhs';
+  bool get _lecturer => widget.account.role == 'dosen';
 
   Widget _profileField({
     Key? key,
@@ -147,7 +153,7 @@ class _ProfilePageState extends State<_ProfilePage> {
     super.initState();
     _name.text = widget.account.name;
     _loadProfile();
-    if (widget.account.role == 'mhs') {
+    if (_student) {
       _schoolEmailSubscription = widget.backend
           .watchVerifiedSchoolEmail(widget.account.uid)
           .listen(
@@ -194,8 +200,12 @@ class _ProfilePageState extends State<_ProfilePage> {
       _pendingSchoolEmail = profile['pending_school_email'] as String?;
       _schoolEmail.text =
           (_schoolEmailVerified ? schoolEmail : _pendingSchoolEmail) ?? '';
-      _profileOptions = await widget.backend.loadStudentProfileOptions();
+      if (_student) {
+        _profileOptions = await widget.backend.loadStudentProfileOptions();
+      }
       _nim.text = profile['nim'] as String? ?? '';
+      _nidn.text = profile['nidn'] as String? ?? '';
+      _nip.text = profile['nip'] as String? ?? '';
       _prodi.text = profile['prodi'] as String? ?? '';
       _angkatan.text = profile['angkatan'] as String? ?? '';
       _kelas.text = profile['kelas'] as String? ?? '';
@@ -302,20 +312,25 @@ class _ProfilePageState extends State<_ProfilePage> {
   }
 
   Future<void> _saveProfile() async {
-    final administrator = widget.account.role == 'admin';
+    final administrator = _administrator;
+    final student = _student;
     final requiredFields = administrator
         ? [_name]
-        : [_name, _nim, _prodi, _angkatan, _kelas, _alamat];
+        : student
+        ? [_name, _nim, _prodi, _angkatan, _kelas, _alamat]
+        : [_name, _alamat];
     if (requiredFields.any((field) => field.text.trim().isEmpty)) {
       _showSnackBar(
         context,
         administrator
             ? 'Isi nama lengkap administrator.'
-            : 'Lengkapi semua data profil mahasiswa.',
+            : student
+            ? 'Lengkapi semua data profil mahasiswa.'
+            : 'Lengkapi nama dan alamat Dosen.',
       );
       return;
     }
-    if (!administrator &&
+    if (student &&
         !const ['prodi', 'angkatan', 'kelas'].every((kind) {
           final value = switch (kind) {
             'prodi' => _prodi.text.trim(),
@@ -332,7 +347,7 @@ class _ProfilePageState extends State<_ProfilePage> {
       );
       return;
     }
-    if (!administrator && _ktmBytes == null && _ktmUrl.isEmpty) {
+    if (student && _ktmBytes == null && _ktmUrl.isEmpty) {
       _showSnackBar(context, 'Unggah foto KTM terlebih dahulu.');
       return;
     }
@@ -352,7 +367,7 @@ class _ProfilePageState extends State<_ProfilePage> {
         );
         uploadedPaths.add(nextPhotoUrl);
       }
-      if (_ktmChanged && _ktmBytes != null) {
+      if (student && _ktmChanged && _ktmBytes != null) {
         nextKtmUrl = await widget.backend.uploadProfileImage(
           widget.account.uid,
           'ktm',
@@ -365,7 +380,7 @@ class _ProfilePageState extends State<_ProfilePage> {
         'alamat': _alamat.text.trim(),
         'photoUrl': _removePhoto ? '' : nextPhotoUrl,
       };
-      if (!administrator) {
+      if (student) {
         fields.addAll({
           'nim': _nim.text.trim(),
           'prodi': _prodi.text.trim(),
@@ -373,6 +388,8 @@ class _ProfilePageState extends State<_ProfilePage> {
           'kelas': _kelas.text.trim(),
           'ktmUrl': nextKtmUrl,
         });
+      } else if (_lecturer) {
+        fields.addAll({'nidn': _nidn.text.trim(), 'nip': _nip.text.trim()});
       }
       profileUpdateStarted = true;
       await widget.backend.saveProfile(widget.account.uid, fields);
@@ -440,6 +457,8 @@ class _ProfilePageState extends State<_ProfilePage> {
     _name.dispose();
     _schoolEmail.dispose();
     _nim.dispose();
+    _nidn.dispose();
+    _nip.dispose();
     _prodi.dispose();
     _angkatan.dispose();
     _kelas.dispose();
@@ -609,14 +628,21 @@ class _ProfilePageState extends State<_ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    final administrator = widget.account.role == 'admin';
+    final administrator = _administrator;
+    final student = _student;
+    final lecturer = _lecturer;
+    final roleName = administrator
+        ? 'Administrator'
+        : lecturer
+        ? 'Dosen'
+        : 'Mahasiswa';
     final colors = Theme.of(context).colorScheme;
     return ListView(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.only(bottom: 100),
       children: [
         const _PageTitle(
           title: 'Profil Pengguna',
-          subtitle: 'Kelola identitas akun dan validasi mahasiswa.',
+          subtitle: 'Kelola identitas, data, dan foto profil Anda.',
         ),
         Container(
           padding: const EdgeInsets.all(20),
@@ -691,7 +717,7 @@ class _ProfilePageState extends State<_ProfilePage> {
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
-                              administrator ? 'ADMINISTRATOR' : 'MAHASISWA',
+                              roleName.toUpperCase(),
                               style: TextStyle(
                                 color: colors.primary,
                                 fontSize: 9,
@@ -710,9 +736,13 @@ class _ProfilePageState extends State<_ProfilePage> {
               _StatusStrip(
                 title: administrator
                     ? 'Akses Administrator Aktif'
+                    : lecturer
+                    ? 'Akses Dosen Aktif'
                     : 'Akses Mahasiswa Aktif',
                 detail: administrator
                     ? 'Akun ini dapat mengelola inventaris, peminjaman, dan akun pengguna.'
+                    : lecturer
+                    ? 'Lengkapi nama, alamat, dan foto profil untuk mengajukan peminjaman. NIDN dan NIP bersifat opsional.'
                     : 'Lengkapi data dan unggah KTM agar dapat mengajukan peminjaman.',
               ),
               if (_error != null)
@@ -722,13 +752,13 @@ class _ProfilePageState extends State<_ProfilePage> {
                   padding: EdgeInsets.all(24),
                   child: Center(child: CircularProgressIndicator()),
                 ),
-              if (!administrator && !_loading)
+              if (student && !_loading)
                 const _ProfileSectionHeading(
                   title: 'Verifikasi email mahasiswa',
                   subtitle: 'Tautkan email resmi mahasiswa Universitas Hasyim Asy’ari.',
                   icon: Icons.verified_user_outlined,
                 ),
-              if (!administrator && !_loading) ...[
+              if (student && !_loading) ...[
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
@@ -907,6 +937,67 @@ class _ProfilePageState extends State<_ProfilePage> {
                   ),
                 const SizedBox(height: 14),
                 FilledButton.icon(
+                  key: const ValueKey('profile-save'),
+                  onPressed: _saving ? null : _saveProfile,
+                  icon: _saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.save_outlined),
+                  label: Text(_saving ? 'Menyimpan...' : 'Simpan Profil'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                  ),
+                ),
+              ],
+              if (lecturer && !_loading) ...[
+                const _ProfileSectionHeading(
+                  title: 'Data dosen',
+                  subtitle: 'Lengkapi identitas dosen; NIDN dan NIP opsional.',
+                  icon: Icons.badge_outlined,
+                ),
+                _profileField(
+                  key: const ValueKey('profile-name'),
+                  label: 'Nama lengkap',
+                  controller: _name,
+                ),
+                _profileField(
+                  key: const ValueKey('profile-nidn'),
+                  label: 'NIDN (opsional)',
+                  controller: _nidn,
+                  keyboardType: TextInputType.number,
+                ),
+                _profileField(
+                  key: const ValueKey('profile-nip'),
+                  label: 'NIP (opsional)',
+                  controller: _nip,
+                  keyboardType: TextInputType.number,
+                ),
+                _profileField(
+                  key: const ValueKey('profile-address'),
+                  label: 'Alamat',
+                  controller: _alamat,
+                  maxLines: 2,
+                ),
+                const _ProfileSectionHeading(
+                  title: 'Foto profil',
+                  subtitle: 'Unggah foto profil untuk mengajukan peminjaman.',
+                  icon: Icons.photo_camera_outlined,
+                ),
+                _imagePickerCard(
+                  'Foto Profil',
+                  'photo',
+                  _photoBytes,
+                  allowRemoval: true,
+                ),
+                const SizedBox(height: 14),
+                FilledButton.icon(
+                  key: const ValueKey('profile-save'),
                   onPressed: _saving ? null : _saveProfile,
                   icon: _saving
                       ? const SizedBox(
@@ -985,16 +1076,424 @@ class _ProfilePageState extends State<_ProfilePage> {
                   ),
                 ),
               ),
+              const SizedBox(height: 10),
+              FilledButton.icon(
+                key: const ValueKey('profile-settings'),
+                onPressed: _openSettings,
+                icon: const Icon(Icons.settings_suggest_rounded),
+                label: const Text('Pengaturan'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(46),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                key: const ValueKey('profile-about'),
+                onPressed: _openAbout,
+                icon: const Icon(Icons.info_outline_rounded),
+                label: const Text('Tentang SiPinjamFTI'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(46),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        _PasswordChangeCard(backend: widget.backend),
-        _AppearanceSettingsCard(
-          account: widget.account,
-          backend: widget.backend,
+      ],
+    );
+  }
+
+  Future<void> _openSettings() async {
+    final colors = Theme.of(context).colorScheme;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: 760,
+            maxHeight: MediaQuery.sizeOf(dialogContext).height * .9,
+          ),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 8, 8),
+                child: Row(
+                  children: [
+                    Icon(Icons.settings_suggest_rounded, color: colors.primary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Pengaturan',
+                        style: Theme.of(dialogContext).textTheme.titleLarge
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Tutup pengaturan',
+                      onPressed: () => Navigator.pop(dialogContext),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    _PasswordChangeCard(backend: widget.backend),
+                    _AppearanceSettingsCard(
+                      account: widget.account,
+                      backend: widget.backend,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openAbout() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => const _AboutApplicationDialog(),
+    );
+  }
+}
+
+class _AboutApplicationDialog extends StatefulWidget {
+  const _AboutApplicationDialog();
+
+  @override
+  State<_AboutApplicationDialog> createState() =>
+      _AboutApplicationDialogState();
+}
+
+class _AboutApplicationDialogState extends State<_AboutApplicationDialog> {
+  late final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 650,
+          maxHeight: MediaQuery.sizeOf(context).height * .9,
+        ),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 8, 8),
+              child: Row(
+                children: [
+                  Icon(Icons.info_outline_rounded, color: colors.primary),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Tentang SiPinjamFTI',
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Tutup tentang aplikasi',
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(22),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            colors.primaryContainer.withValues(alpha: .8),
+                            colors.surfaceContainerHighest,
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: colors.primary.withValues(alpha: .16),
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 96,
+                            height: 96,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: colors.surface,
+                              borderRadius: BorderRadius.circular(24),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: colors.shadow.withValues(alpha: .1),
+                                  blurRadius: 22,
+                                  offset: const Offset(0, 8),
+                                ),
+                              ],
+                            ),
+                            child: Image.asset(
+                              'icon-images/logo-sipinjam-ikon.png',
+                              fit: BoxFit.contain,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            'SiPinjamFTI',
+                            style: TextStyle(
+                              color: colors.onSurface,
+                              fontSize: 23,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Sistem Informasi Peminjaman FTI',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: colors.onSurfaceVariant,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    _aboutSection(
+                      context,
+                      title: 'Tentang aplikasi',
+                      icon: Icons.widgets_outlined,
+                      child: const Text(
+                        'SiPinjamFTI membantu civitas Fakultas Teknologi Informasi '
+                        'mengelola inventaris dan proses peminjaman fasilitas '
+                        'kampus secara digital, teratur, dan transparan.',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _aboutSection(
+                      context,
+                      title: 'Cara kerja',
+                      icon: Icons.route_outlined,
+                      child: const Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _AboutStep(
+                            number: '1',
+                            text:
+                                'Masuk menggunakan akun dan role yang sesuai.',
+                          ),
+                          _AboutStep(
+                            number: '2',
+                            text:
+                                'Mahasiswa dan dosen menelusuri barang lalu '
+                                'mengajukan peminjaman.',
+                          ),
+                          _AboutStep(
+                            number: '3',
+                            text:
+                                'Administrator mengelola akun, inventaris, '
+                                'persetujuan, serta pengembalian.',
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _aboutSection(
+                      context,
+                      title: 'Pembuat aplikasi',
+                      icon: Icons.person_pin_circle_outlined,
+                      child: const Text(
+                        'M. Jamil Salam Alfaris\n'
+                        'Mahasiswa Program Studi S1 Teknik Informatika\n'
+                        'Fakultas Teknologi Informasi, angkatan kelas 1124B\n'
+                        'Universitas Hasyim Asy’ari Tebuireng Jombang',
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerHighest.withValues(
+                          alpha: .55,
+                        ),
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Column(
+                        children: [
+                          Text.rich(
+                            TextSpan(
+                              style: TextStyle(
+                                color: colors.onSurfaceVariant,
+                                fontSize: 12,
+                              ),
+                              children: [
+                                const TextSpan(text: 'powered by '),
+                                TextSpan(
+                                  text: 'mjamilsalama',
+                                  style: TextStyle(
+                                    color: colors.primary,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          FutureBuilder<PackageInfo>(
+                            future: _packageInfo,
+                            builder: (context, snapshot) {
+                              if (snapshot.hasError) {
+                                return Text(
+                                  'Versi aplikasi tidak dapat dimuat: '
+                                  '${snapshot.error}',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: colors.error,
+                                    fontSize: 11,
+                                  ),
+                                );
+                              }
+                              if (!snapshot.hasData) {
+                                return const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                );
+                              }
+                              final info = snapshot.data!;
+                              final build = info.buildNumber.isEmpty
+                                  ? ''
+                                  : ' (${info.buildNumber})';
+                              return Text(
+                                'Versi ${info.version}$build',
+                                key: const ValueKey('about-app-version'),
+                                style: TextStyle(
+                                  color: colors.onSurfaceVariant,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Widget _aboutSection(
+  BuildContext context, {
+  required String title,
+  required IconData icon,
+  required Widget child,
+}) {
+  final colors = Theme.of(context).colorScheme;
+  return Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: colors.surface,
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: colors.outlineVariant.withValues(alpha: .7)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 19, color: colors.primary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                title,
+                style: TextStyle(
+                  color: colors.onSurface,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 9),
+        DefaultTextStyle(
+          style: TextStyle(
+            color: colors.onSurfaceVariant,
+            fontSize: 12,
+            height: 1.5,
+          ),
+          child: child,
         ),
       ],
+    ),
+  );
+}
+
+class _AboutStep extends StatelessWidget {
+  const _AboutStep({required this.number, required this.text});
+
+  final String number;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 22,
+            height: 22,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: colors.primaryContainer,
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              number,
+              style: TextStyle(
+                color: colors.primary,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          const SizedBox(width: 9),
+          Expanded(child: Text(text)),
+        ],
+      ),
     );
   }
 }

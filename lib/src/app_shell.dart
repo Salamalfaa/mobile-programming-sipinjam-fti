@@ -83,6 +83,7 @@ class _StartupGateState extends State<_StartupGate>
     with SingleTickerProviderStateMixin {
   late final AnimationController _animationController;
   late final Timer _dismissTimer;
+  late final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
   bool _showSplash = true;
 
   @override
@@ -123,6 +124,7 @@ class _StartupGateState extends State<_StartupGate>
           ? _StartupSplash(
               key: const ValueKey('startup-splash'),
               controller: _animationController,
+              packageInfo: _packageInfo,
             )
           : KeyedSubtree(
               key: const ValueKey('startup-app'),
@@ -133,9 +135,14 @@ class _StartupGateState extends State<_StartupGate>
 }
 
 class _StartupSplash extends StatelessWidget {
-  const _StartupSplash({required this.controller, super.key});
+  const _StartupSplash({
+    required this.controller,
+    required this.packageInfo,
+    super.key,
+  });
 
   final AnimationController controller;
+  final Future<PackageInfo> packageInfo;
 
   @override
   Widget build(BuildContext context) {
@@ -325,16 +332,35 @@ class _StartupSplash extends StatelessWidget {
                                   opacity: progress,
                                   child: Column(
                                     children: [
-                                      Text(
-                                        'VERSI $_appVersion',
-                                        style: TextStyle(
-                                          color: Colors.white.withValues(
-                                            alpha: .52,
-                                          ),
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: 1.2,
-                                        ),
+                                      FutureBuilder<PackageInfo>(
+                                        future: packageInfo,
+                                        builder: (context, snapshot) {
+                                          final label = snapshot.hasData
+                                              ? 'VERSI ${snapshot.data!.version}'
+                                              : snapshot.hasError
+                                              ? 'VERSI TIDAK TERSEDIA'
+                                              : 'MEMUAT VERSI...';
+                                          final version = Text(
+                                            label,
+                                            style: TextStyle(
+                                              color: Colors.white.withValues(
+                                                alpha: .52,
+                                              ),
+                                              fontSize: 9,
+                                              fontWeight: FontWeight.w800,
+                                              letterSpacing: 1.2,
+                                            ),
+                                          );
+                                          return snapshot.hasError
+                                              ? Tooltip(
+                                                  message:
+                                                      'Versi aplikasi tidak '
+                                                      'dapat dimuat: '
+                                                      '${snapshot.error}',
+                                                  child: version,
+                                                )
+                                              : version;
+                                        },
                                       ),
                                       const SizedBox(height: 7),
                                       Text.rich(

@@ -6,6 +6,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   app_links_linux
   file_saver
   file_selector_linux
+  flutter_timezone
   url_launcher_linux
 )
 

@@ -10,6 +10,12 @@
     const adminName = document.getElementById('admin-name');
     const navigation = document.querySelector('.navigation');
     const logoutButton = document.getElementById('logout-button');
+    const accountReasonDialog = document.getElementById('account-reason-dialog');
+    const accountReasonForm = document.getElementById('account-reason-form');
+    const accountReasonInput = document.getElementById('account-reason');
+    const accountReasonError = document.getElementById('account-reason-error');
+    const accountReasonTitle = document.getElementById('account-reason-title');
+    const accountReasonDescription = document.getElementById('account-reason-description');
     const pageTitles = {
         home: 'Beranda',
         inventory: 'Kelola Barang',
@@ -18,6 +24,11 @@
         profile: 'Profil',
         api: 'REST API',
     };
+    const accountRoleLabels = {
+        mhs: 'Mahasiswa',
+        dosen: 'Dosen',
+        admin: 'Administrator',
+    };
 
     let supabaseClient = null;
     let accessToken = null;
@@ -25,6 +36,7 @@
     let inventoryItems = [];
     let loanRecords = [];
     let accounts = [];
+    let accountRoleFilter = 'mhs';
     let noticeTimeout = null;
 
     const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -181,17 +193,21 @@
         const pending = loans.filter((loan) => loan.status === 'pending').length;
         const activeLoans = loans.filter((loan) => loan.status === 'active').length;
         const students = profiles.filter((account) => account.role === 'mhs').length;
+        const lecturers = profiles.filter((account) => account.role === 'dosen').length;
+        const administrators = profiles.filter((account) => account.role === 'admin').length;
         const available = items.reduce((total, item) => total + Number(item.available || 0), 0);
         const latestLoans = loans.slice(0, 5);
 
         pageContent.innerHTML = `
             <h1 class="page-title">Ringkasan SiPinjamFTI</h1>
-            <p class="subheading">Pantau inventaris, peminjaman, dan akun mahasiswa.</p>
+            <p class="subheading">Pantau inventaris, peminjaman, dan seluruh akun pengguna.</p>
             <section class="summary-grid" aria-label="Ringkasan">
                 <article class="summary-card"><span>Jenis barang aktif</span><strong>${items.length}</strong></article>
                 <article class="summary-card"><span>Unit tersedia</span><strong>${available}</strong></article>
                 <article class="summary-card"><span>Menunggu persetujuan</span><strong>${pending}</strong></article>
                 <article class="summary-card"><span>Akun mahasiswa</span><strong>${students}</strong></article>
+                <article class="summary-card"><span>Akun dosen</span><strong>${lecturers}</strong></article>
+                <article class="summary-card"><span>Akun administrator</span><strong>${administrators}</strong></article>
             </section>
             <div class="section-heading"><h3>Aktivitas peminjaman</h3><span class="badge">${activeLoans} sedang dipinjam</span></div>
             ${latestLoans.length ? `
@@ -201,7 +217,7 @@
                         <tbody>${latestLoans.map((loan) => `
                             <tr>
                                 <td>${escapeHtml(loan.item_name)}<br><small>${escapeHtml(loan.item_code)}</small></td>
-                                <td>${escapeHtml(loan.borrower_name)}<br><small>${escapeHtml(loan.nim)}</small></td>
+                                <td>${escapeHtml(loan.borrower_name)}<br><small>${escapeHtml(loanBorrowerMeta(loan))}</small></td>
                                 <td>${statusBadge(loan.status)}</td>
                                 <td>${escapeHtml(formatDate(loan.started_at || loan.created_at))}</td>
                             </tr>`).join('')}
@@ -209,6 +225,17 @@
                     </table>
                 </div>` : '<div class="empty-state">Belum ada data peminjaman.</div>'}
         `;
+    }
+
+    function loanBorrowerMeta(loan) {
+        const role = accountRoleLabels[loan.borrower_role] ?? 'Pengguna';
+        const identifier = loan.borrower_role === 'dosen'
+            ? `NIDN ${loan.nidn || '—'}`
+            : loan.borrower_role === 'mhs'
+                ? `NIM ${loan.nim || '—'}`
+                : role;
+
+        return `${role} · ${identifier}`;
     }
 
     function safeImageUrl(value) {
@@ -292,7 +319,7 @@
                     <div class="loan-topline">
                         <div class="loan-content">
                             <h3>${escapeHtml(loan.item_name)} <small>· ${escapeHtml(loan.item_code)}</small></h3>
-                            <p class="loan-meta">${escapeHtml(loan.borrower_name)} · NIM ${escapeHtml(loan.nim)}</p>
+                            <p class="loan-meta">${escapeHtml(loan.borrower_name)} · ${escapeHtml(loanBorrowerMeta(loan))}</p>
                             <p class="loan-meta">Mulai: ${escapeHtml(formatDate(loan.started_at))} · Batas: ${escapeHtml(formatDate(loan.due_at))}</p>
                         </div>
                         ${statusBadge(loan.status)}
@@ -310,26 +337,76 @@
     }
 
     function renderAccounts() {
-        const students = accounts.filter((account) => account.role === 'mhs');
+        const roleAccounts = accounts.filter((account) => account.role === accountRoleFilter);
+        const roleLabel = accountRoleLabels[accountRoleFilter];
         pageContent.innerHTML = `
-            <h1 class="page-title">Kelola Akun Mahasiswa</h1>
-            <p class="subheading">Lihat status akun dan aktifkan atau nonaktifkan akses mahasiswa.</p>
-            ${students.length ? `<div class="table-wrap">
+            <h1 class="page-title">Pemantauan Akun</h1>
+            <p class="subheading">Pantau Mahasiswa, Dosen, dan Administrator. Pengelolaan status hanya tersedia untuk Mahasiswa dan Dosen.</p>
+            <section class="role-filters" aria-label="Filter akun berdasarkan peran">
+                ${Object.entries(accountRoleLabels).map(([role, label]) => {
+                    const count = accounts.filter((account) => account.role === role).length;
+                    return `<button class="role-filter ${accountRoleFilter === role ? 'active' : ''}" type="button" data-account-role="${role}" aria-pressed="${accountRoleFilter === role}">
+                        <span>${label}</span><strong>${count}</strong>
+                    </button>`;
+                }).join('')}
+            </section>
+            ${roleAccounts.length ? `<div class="table-wrap">
                 <table>
-                    <thead><tr><th>Mahasiswa</th><th>Program studi</th><th>Status</th><th>Tindakan</th></tr></thead>
-                    <tbody>${students.map((account) => {
+                    <thead><tr><th>Nama akun</th><th>Informasi ${escapeHtml(roleLabel.toLowerCase())}</th><th>Status</th><th>Akses</th></tr></thead>
+                    <tbody>${roleAccounts.map((account) => {
                         const active = Boolean(account.is_active);
+                        const identity = account.role === 'mhs'
+                            ? `<small>NIM ${escapeHtml(account.nim || '—')}</small><small>${escapeHtml(account.prodi || 'Program studi belum diatur')}</small><small>${escapeHtml(account.angkatan || '—')} · ${escapeHtml(account.kelas || '—')}</small>`
+                            : account.role === 'dosen'
+                                ? `<small>NIDN ${escapeHtml(account.nidn || '—')} · NIP ${escapeHtml(account.nip || '—')}</small><small>${escapeHtml(account.prodi || 'Program studi belum diatur')}</small>`
+                                : '<small>Akun administrator</small>';
+                        const action = account.role === 'admin'
+                            ? '<span class="badge badge-neutral">Pantau saja</span>'
+                            : `<button class="button ${active ? 'button-danger' : 'button-primary'} button-small" type="button" data-action="toggle-account" data-id="${escapeHtml(account.id)}" data-active="${active ? 'false' : 'true'}">${active ? 'Nonaktifkan' : 'Aktifkan'}</button>`;
                         return `<tr>
-                            <td class="account-info"><strong>${escapeHtml(account.name || 'Tanpa nama')}</strong><small>${escapeHtml(account.email)}</small><small>NIM ${escapeHtml(account.nim || '—')}</small></td>
-                            <td>${escapeHtml(account.prodi || '—')}<br><small>${escapeHtml(account.angkatan || '—')} · ${escapeHtml(account.kelas || '—')}</small></td>
-                            <td><span class="badge ${active ? '' : 'badge-danger'}">${active ? 'Aktif' : 'Nonaktif'}</span></td>
-                            <td><button class="button ${active ? 'button-danger' : 'button-primary'} button-small" type="button" data-action="toggle-account" data-id="${escapeHtml(account.id)}" data-active="${active ? 'false' : 'true'}">${active ? 'Nonaktifkan' : 'Aktifkan'}</button></td>
+                            <td class="account-info"><strong>${escapeHtml(account.name || 'Tanpa nama')}</strong><small>${escapeHtml(account.email || 'Email belum tersedia')}</small></td>
+                            <td class="account-info">${identity}</td>
+                            <td><span class="badge ${active ? '' : 'badge-danger'}">${active ? 'Aktif' : 'Nonaktif'}</span>${!active && account.deactivation_reason ? `<small class="account-reason">${escapeHtml(account.deactivation_reason)}</small>` : ''}</td>
+                            <td>${action}</td>
                         </tr>`;
                     }).join('')}</tbody>
                 </table>
-            </div>` : '<div class="empty-state">Belum ada akun mahasiswa.</div>'}
+            </div>` : `<div class="empty-state">Belum ada akun ${escapeHtml(roleLabel.toLowerCase())}.</div>`}
         `;
     }
+
+    function requestDeactivationReason(account) {
+        accountReasonTitle.textContent = `Nonaktifkan akun ${accountRoleLabels[account.role].toLowerCase()}`;
+        accountReasonDescription.textContent = `Tuliskan alasan untuk ${account.name || account.email}. Alasan ini akan terlihat oleh pemilik akun.`;
+        accountReasonInput.value = '';
+        accountReasonError.textContent = '';
+        accountReasonDialog.returnValue = '';
+
+        return new Promise((resolve) => {
+            accountReasonDialog.addEventListener('close', () => {
+                resolve(accountReasonDialog.returnValue === 'confirm' ? accountReasonInput.value.trim() : null);
+            }, { once: true });
+            accountReasonDialog.showModal();
+            accountReasonInput.focus();
+        });
+    }
+
+    accountReasonForm.addEventListener('submit', (event) => {
+        if (event.submitter?.value !== 'confirm') return;
+        const reason = accountReasonInput.value.trim();
+        if (!reason) {
+            event.preventDefault();
+            accountReasonError.textContent = 'Alasan penonaktifan wajib diisi.';
+            accountReasonInput.focus();
+            return;
+        }
+        accountReasonInput.value = reason;
+        accountReasonError.textContent = '';
+    });
+
+    accountReasonInput.addEventListener('input', () => {
+        accountReasonError.textContent = '';
+    });
 
     function renderProfile() {
         pageContent.innerHTML = `
@@ -494,13 +571,21 @@
                 return;
             }
             if (action === 'toggle-account') {
+                const account = accounts.find((entry) => entry.id === id);
+                if (!account || account.role === 'admin') return;
                 const active = button.dataset.active === 'true';
-                if (!window.confirm(`${active ? 'Aktifkan' : 'Nonaktifkan'} akun mahasiswa ini?`)) return;
+                let reason = '';
+                if (active) {
+                    if (!window.confirm(`Aktifkan akun ${accountRoleLabels[account.role].toLowerCase()} ini?`)) return;
+                } else {
+                    reason = await requestDeactivationReason(account);
+                    if (reason === null) return;
+                }
                 await request(`/accounts/${encodeURIComponent(id)}/active`, {
                     method: 'PUT',
-                    body: { active },
+                    body: { active, reason },
                 });
-                showNotice(`Akun mahasiswa berhasil ${active ? 'diaktifkan' : 'dinonaktifkan'}.`);
+                showNotice(`Akun ${accountRoleLabels[account.role].toLowerCase()} berhasil ${active ? 'diaktifkan' : 'dinonaktifkan'}.`);
                 await loadPage('accounts');
                 return;
             }
@@ -571,6 +656,12 @@
     });
 
     pageContent.addEventListener('click', async (event) => {
+        const roleButton = event.target.closest('[data-account-role]');
+        if (roleButton) {
+            accountRoleFilter = roleButton.dataset.accountRole;
+            renderAccounts();
+            return;
+        }
         const button = event.target.closest('[data-action]');
         if (button) await handleAction(button);
     });

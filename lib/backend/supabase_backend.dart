@@ -79,8 +79,11 @@ class LoanRecord {
     required this.itemName,
     required this.itemCode,
     required this.borrowerName,
+    this.borrowerRole = 'mhs',
     required this.nim,
     required this.prodi,
+    this.nidn = '',
+    this.nip = '',
     required this.startedAt,
     required this.dueAt,
     required this.createdAt,
@@ -99,8 +102,11 @@ class LoanRecord {
   final String itemName;
   final String itemCode;
   final String borrowerName;
+  final String borrowerRole;
   final String nim;
   final String prodi;
+  final String nidn;
+  final String nip;
   final DateTime? startedAt;
   final DateTime? dueAt;
   final DateTime? createdAt;
@@ -122,8 +128,11 @@ class LoanRecord {
       itemName: data['item_name'] as String? ?? 'Barang',
       itemCode: data['item_code'] as String? ?? '',
       borrowerName: data['borrower_name'] as String? ?? '',
+      borrowerRole: data['borrower_role'] as String? ?? 'mhs',
       nim: data['nim'] as String? ?? '',
       prodi: data['prodi'] as String? ?? '',
+      nidn: data['nidn'] as String? ?? '',
+      nip: data['nip'] as String? ?? '',
       startedAt: dateOf(data['started_at']),
       dueAt: dateOf(data['due_at']),
       createdAt: dateOf(data['created_at']),
@@ -144,9 +153,12 @@ class LocalAccount {
     required this.name,
     required this.email,
     required this.role,
+    this.nidn = '',
+    this.nip = '',
     this.schoolEmail = '',
     this.schoolEmailVerified = false,
     this.isActive = true,
+    this.deactivationReason = '',
     this.lastSeenAt,
     this.photoPath = '',
     this.githubUsername = '',
@@ -157,9 +169,12 @@ class LocalAccount {
   final String name;
   final String email;
   final String role;
+  final String nidn;
+  final String nip;
   final String schoolEmail;
   final bool schoolEmailVerified;
   final bool isActive;
+  final String deactivationReason;
   final DateTime? lastSeenAt;
   final String photoPath;
   final String githubUsername;
@@ -171,7 +186,7 @@ class LocalAccount {
     String email,
   ) {
     final role = data['role'];
-    if (role != 'admin' && role != 'mhs') {
+    if (role != 'admin' && role != 'mhs' && role != 'dosen') {
       throw StateError('Role akun tidak valid. Hubungi administrator.');
     }
     return LocalAccount(
@@ -179,9 +194,12 @@ class LocalAccount {
       name: data['name'] as String? ?? email,
       email: email,
       role: role as String,
+      nidn: data['nidn'] as String? ?? '',
+      nip: data['nip'] as String? ?? '',
       schoolEmail: data['school_email'] as String? ?? '',
       schoolEmailVerified: data['school_email_verified'] as bool? ?? false,
       isActive: data['is_active'] as bool? ?? true,
+      deactivationReason: data['deactivation_reason'] as String? ?? '',
       lastSeenAt: DateTime.tryParse(data['last_seen_at'] as String? ?? ''),
       photoPath: data['photo_path'] as String? ?? '',
       githubUsername: data['github_username'] as String? ?? '',
@@ -189,6 +207,22 @@ class LocalAccount {
           data['activation_notice_pending'] as bool? ?? false,
     );
   }
+}
+
+class AccountStatus {
+  const AccountStatus({required this.isActive, this.deactivationReason = ''});
+
+  final bool isActive;
+  final String deactivationReason;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AccountStatus &&
+      other.isActive == isActive &&
+      other.deactivationReason == deactivationReason;
+
+  @override
+  int get hashCode => Object.hash(isActive, deactivationReason);
 }
 
 class StudentProfileOption {
@@ -247,8 +281,8 @@ abstract interface class AccountBackend {
   });
   Stream<List<LocalAccount>> watchProfiles();
   Future<void> recordPresence();
-  Future<void> setAccountActive(String uid, bool active);
-  Stream<bool> watchAccountActive(String uid);
+  Future<void> setAccountActive(String uid, bool active, {String reason = ''});
+  Stream<AccountStatus> watchAccountStatus(String uid);
   Future<bool> consumeActivationNotice();
   Future<Map<String, List<StudentProfileOption>>> loadStudentProfileOptions();
   Future<void> saveStudentProfileOption({
@@ -263,7 +297,12 @@ abstract interface class AccountBackend {
     required String angkatan,
     required String kelas,
   });
-  Future<String?> deleteStudentAccount(String uid);
+  Future<void> updateLecturerIdentifiers({
+    required String uid,
+    required String nidn,
+    required String nip,
+  });
+  Future<String?> deleteManagedAccount(String uid);
   Stream<List<InventoryRecord>> watchInventory();
   Future<void> createInventory(InventoryRecord item);
   Future<void> updateInventory(InventoryRecord item);
@@ -607,19 +646,30 @@ class SupabaseAccountBackend implements AccountBackend {
   }
 
   @override
-  Future<void> setAccountActive(String uid, bool active) async {
+  Future<void> setAccountActive(
+    String uid,
+    bool active, {
+    String reason = '',
+  }) async {
     await _client.rpc(
       'set_profile_active',
-      params: {'p_profile_id': uid, 'p_active': active},
+      params: {
+        'p_profile_id': uid,
+        'p_active': active,
+        'p_reason': reason.trim(),
+      },
     );
   }
 
   @override
-  Stream<bool> watchAccountActive(String uid) =>
+  Stream<AccountStatus> watchAccountStatus(String uid) =>
       _client.from('profiles').stream(primaryKey: ['id']).map((rows) {
         final row = rows.where((row) => row['id'] == uid).firstOrNull;
         if (row == null) throw StateError('Profil akun tidak ditemukan.');
-        return row['is_active'] as bool? ?? true;
+        return AccountStatus(
+          isActive: row['is_active'] as bool? ?? true,
+          deactivationReason: row['deactivation_reason'] as String? ?? '',
+        );
       }).distinct();
 
   @override
@@ -694,7 +744,23 @@ class SupabaseAccountBackend implements AccountBackend {
   }
 
   @override
-  Future<String?> deleteStudentAccount(String uid) async {
+  Future<void> updateLecturerIdentifiers({
+    required String uid,
+    required String nidn,
+    required String nip,
+  }) async {
+    await _client.rpc(
+      'admin_update_lecturer_identifiers',
+      params: {
+        'p_lecturer_id': uid,
+        'p_nidn': nidn.trim(),
+        'p_nip': nip.trim(),
+      },
+    );
+  }
+
+  @override
+  Future<String?> deleteManagedAccount(String uid) async {
     late final FunctionResponse response;
     try {
       response = await _client.functions.invoke(
@@ -936,6 +1002,8 @@ class SupabaseAccountBackend implements AccountBackend {
       ...row,
       'photoUrl': row['photo_path'] as String? ?? '',
       'ktmUrl': row['ktm_path'] as String? ?? '',
+      'nidn': row['nidn'] as String? ?? '',
+      'nip': row['nip'] as String? ?? '',
     };
   }
 
@@ -1013,6 +1081,8 @@ class SupabaseAccountBackend implements AccountBackend {
     final payload = <String, dynamic>{};
     const columns = {
       'name': 'name',
+      'nidn': 'nidn',
+      'nip': 'nip',
       'nim': 'nim',
       'prodi': 'prodi',
       'angkatan': 'angkatan',
@@ -1091,7 +1161,7 @@ class SupabaseAccountBackend implements AccountBackend {
         .from('profiles')
         .select(
           'name, role, school_email, school_email_verified, is_active, '
-          'github_username, activation_notice_pending',
+          'deactivation_reason, github_username, activation_notice_pending',
         )
         .eq('id', user.id)
         .maybeSingle();
@@ -1102,7 +1172,7 @@ class SupabaseAccountBackend implements AccountBackend {
       );
     }
     final role = row['role'];
-    if (role != 'admin' && role != 'mhs') {
+    if (role != 'admin' && role != 'mhs' && role != 'dosen') {
       throw StateError('Role akun tidak valid. Hubungi administrator.');
     }
 
@@ -1133,10 +1203,13 @@ class SupabaseAccountBackend implements AccountBackend {
       uid: user.id,
       name: name,
       email: user.email ?? '',
-      role: role == 'admin' ? 'admin' : 'mhs',
+      role: role as String,
+      nidn: row['nidn'] as String? ?? '',
+      nip: row['nip'] as String? ?? '',
       schoolEmail: row['school_email'] as String? ?? '',
       schoolEmailVerified: row['school_email_verified'] as bool? ?? false,
       isActive: row['is_active'] as bool? ?? true,
+      deactivationReason: row['deactivation_reason'] as String? ?? '',
       githubUsername: githubUsername,
       activationNoticePending:
           row['activation_notice_pending'] as bool? ?? false,
@@ -1158,7 +1231,7 @@ String? validateLaravelApiBaseUrl(String value, {required bool requireHttps}) {
         'https://api.domain-anda.id/api/v1.';
   }
   if (requireHttps && uri.scheme != 'https') {
-    return 'Build rilis Android hanya mendukung Laravel API melalui HTTPS. '
+    return 'Build rilis yang menggunakan Laravel API harus memakai HTTPS. '
         'Gunakan --dart-define=LARAVEL_API_URL=https://domain-anda/api/v1.';
   }
   if (!const ['http', 'https'].contains(uri.scheme)) {
@@ -1403,14 +1476,25 @@ class LaravelAccountBackend implements AccountBackend {
   }
 
   @override
-  Future<void> setAccountActive(String uid, bool active) async {
-    await _api.put('accounts/$uid/active', {'active': active});
+  Future<void> setAccountActive(
+    String uid,
+    bool active, {
+    String reason = '',
+  }) async {
+    await _api.put('accounts/$uid/active', {
+      'active': active,
+      'reason': reason.trim(),
+    });
   }
 
   @override
-  Stream<bool> watchAccountActive(String uid) =>
-      _poll(() async => await _api.get('profiles/$uid/active') as bool)
-          .distinct();
+  Stream<AccountStatus> watchAccountStatus(String uid) => _poll(() async {
+    final status = _map(await _api.get('profiles/$uid/active'));
+    return AccountStatus(
+      isActive: status['active'] as bool,
+      deactivationReason: status['deactivation_reason'] as String? ?? '',
+    );
+  }).distinct();
 
   @override
   Future<bool> consumeActivationNotice() async =>
@@ -1464,8 +1548,20 @@ class LaravelAccountBackend implements AccountBackend {
   }
 
   @override
-  Future<String?> deleteStudentAccount(String uid) =>
-      _identity.deleteStudentAccount(uid);
+  Future<void> updateLecturerIdentifiers({
+    required String uid,
+    required String nidn,
+    required String nip,
+  }) async {
+    await _api.put('profiles/$uid/lecturer-identifiers', {
+      'nidn': nidn.trim(),
+      'nip': nip.trim(),
+    });
+  }
+
+  @override
+  Future<String?> deleteManagedAccount(String uid) =>
+      _identity.deleteManagedAccount(uid);
 
   @override
   Stream<List<InventoryRecord>> watchInventory() => _poll(() async {
@@ -1590,6 +1686,8 @@ class LaravelAccountBackend implements AccountBackend {
       ...row,
       'photoUrl': row['photo_path'] as String? ?? '',
       'ktmUrl': row['ktm_path'] as String? ?? '',
+      'nidn': row['nidn'] as String? ?? '',
+      'nip': row['nip'] as String? ?? '',
     };
   }
 
@@ -1605,6 +1703,8 @@ class LaravelAccountBackend implements AccountBackend {
   Future<void> saveProfile(String uid, Map<String, dynamic> fields) async {
     const columns = {
       'name': 'name',
+      'nidn': 'nidn',
+      'nip': 'nip',
       'nim': 'nim',
       'prodi': 'prodi',
       'angkatan': 'angkatan',

@@ -38,6 +38,7 @@ dependencies:
   shared_preferences: ^2.5.6
   url_launcher: ^6.3.1
   image_picker: ^1.2.4
+  package_info_plus: ^8.3.1
   supabase_flutter: ^2.18.3
   http: ^1.6.0
   mobile_scanner: ^7.4.2
@@ -45,6 +46,9 @@ dependencies:
   google_fonts: ^9.0.0
   file_saver: ^0.7.0
   mix: ^2.5.0
+  flutter_local_notifications: 19.5.0
+  timezone: 0.10.1
+  flutter_timezone: ^5.1.1
 
 dev_dependencies:
   flutter_test:
@@ -69,6 +73,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - "icon-images/logo-sipinjam-ikon.png"
     - "online-website/Universitas Hasyim Asy'ari.png"
 
   # To add assets to your application, add an assets section, like this:

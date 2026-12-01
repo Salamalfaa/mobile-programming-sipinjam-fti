@@ -1,5 +1,5 @@
 #define AppName "SiPinjamFTI"
-#define AppVersion "1.0.0"
+#define AppVersion "1.0.5"
 #define ReleaseDir "..\..\build\windows\x64\runner\Release"
 
 [Setup]

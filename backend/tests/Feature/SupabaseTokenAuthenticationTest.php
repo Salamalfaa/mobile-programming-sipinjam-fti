@@ -64,6 +64,137 @@ PEM;
             ->assertJsonPath('data.role', 'mhs');
     }
 
+    public function test_student_cannot_write_lecturer_identifiers_to_their_profile(): void
+    {
+        Schema::create('audit_logs', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->uuid('actor_id');
+            $table->string('actor_role');
+            $table->string('method');
+            $table->string('route');
+            $table->uuid('resource_id')->nullable();
+            $table->string('outcome');
+            $table->unsignedSmallInteger('status_code');
+            $table->timestampTz('created_at');
+        });
+        Schema::getConnection()->table('profiles')->insert([
+            'id' => self::USER_ID,
+            'name' => 'Test Student',
+            'role' => 'mhs',
+            'is_active' => true,
+        ]);
+
+        $this->withToken($this->supabaseToken())
+            ->putJson('/api/v1/profiles/'.self::USER_ID, [
+                'nidn' => '01234567',
+                'nip' => '198001012010011001',
+            ])
+            ->assertForbidden()
+            ->assertJson(['message' => 'NIDN dan NIP hanya dapat diubah pada profil Dosen.']);
+    }
+
+    public function test_lecturer_can_request_a_loan_without_student_documents(): void
+    {
+        Schema::table('profiles', function (Blueprint $table): void {
+            $table->string('alamat')->default('');
+            $table->string('photo_path')->default('');
+            $table->string('nidn')->default('');
+            $table->string('nip')->default('');
+            $table->string('nim')->default('');
+            $table->string('prodi')->default('');
+            $table->string('angkatan')->default('');
+            $table->string('kelas')->default('');
+            $table->string('ktm_path')->default('');
+        });
+        Schema::create('inventory_items', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->string('name');
+            $table->string('code');
+            $table->unsignedInteger('available');
+            $table->boolean('active');
+            $table->string('return_note')->default('');
+            $table->unsignedInteger('duration_minutes')->default(60);
+            $table->timestamp('updated_at')->nullable();
+        });
+        Schema::create('inventory_qr_tokens', function (Blueprint $table): void {
+            $table->uuid('item_id');
+            $table->uuid('token');
+        });
+        Schema::create('loans', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->uuid('user_id');
+            $table->uuid('item_id');
+            $table->string('item_name');
+            $table->string('item_code');
+            $table->string('borrower_name');
+            $table->string('borrower_role');
+            $table->string('nim')->default('');
+            $table->string('prodi')->default('');
+            $table->string('nidn')->default('');
+            $table->string('nip')->default('');
+            $table->date('requested_use_date');
+            $table->date('requested_return_date');
+            $table->string('status');
+            $table->timestamp('started_at')->nullable();
+            $table->timestamp('due_at')->nullable();
+            $table->timestamp('returned_at')->nullable();
+            $table->uuid('returned_by')->nullable();
+            $table->string('note')->default('');
+            $table->timestamp('created_at');
+        });
+        Schema::create('audit_logs', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->uuid('actor_id');
+            $table->string('actor_role');
+            $table->string('method');
+            $table->string('route');
+            $table->uuid('resource_id')->nullable();
+            $table->string('outcome');
+            $table->unsignedSmallInteger('status_code');
+            $table->timestampTz('created_at');
+        });
+
+        Schema::getConnection()->table('profiles')->insert([
+            'id' => self::USER_ID,
+            'name' => 'Dosen FTI',
+            'role' => 'dosen',
+            'is_active' => true,
+            'alamat' => 'Jombang',
+            'photo_path' => 'lecturer/photo.jpg',
+            'nidn' => '01234567',
+            'nip' => '198001012010011001',
+        ]);
+        Schema::getConnection()->table('inventory_items')->insert([
+            'id' => '123e4567-e89b-12d3-a456-426614174001',
+            'name' => 'Kamera',
+            'code' => 'CAM-01',
+            'available' => 1,
+            'active' => true,
+            'return_note' => '',
+            'duration_minutes' => 60,
+        ]);
+        Schema::getConnection()->table('inventory_qr_tokens')->insert([
+            'item_id' => '123e4567-e89b-12d3-a456-426614174001',
+            'token' => '123e4567-e89b-12d3-a456-426614174002',
+        ]);
+
+        $this->withToken($this->supabaseToken())
+            ->postJson('/api/v1/loans', [
+                'item_id' => '123e4567-e89b-12d3-a456-426614174001',
+                'qr_token' => '123e4567-e89b-12d3-a456-426614174002',
+                'use_date' => now()->addDay()->toDateString(),
+                'return_date' => now()->addDay()->toDateString(),
+            ])
+            ->assertCreated();
+
+        $this->assertDatabaseHas('loans', [
+            'user_id' => self::USER_ID,
+            'borrower_role' => 'dosen',
+            'borrower_name' => 'Dosen FTI',
+            'nidn' => '01234567',
+        ]);
+    }
+
     public function test_supabase_token_tolerates_small_clock_skew(): void
     {
         Schema::getConnection()->table('profiles')->insert([

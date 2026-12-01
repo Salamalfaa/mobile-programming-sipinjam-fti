@@ -12,7 +12,6 @@ class _LandingPage extends StatefulWidget {
     required this.onRegisterChanged,
     required this.onSubmit,
     required this.onGithub,
-    required this.onGoogle,
     required this.onPasswordReset,
     required this.authCardKey,
   });
@@ -27,7 +26,6 @@ class _LandingPage extends StatefulWidget {
   final ValueChanged<bool> onRegisterChanged;
   final VoidCallback onSubmit;
   final VoidCallback onGithub;
-  final VoidCallback onGoogle;
   final VoidCallback onPasswordReset;
   final GlobalKey authCardKey;
 
@@ -88,7 +86,6 @@ class _LandingPageState extends State<_LandingPage>
                   onRegisterChanged: widget.onRegisterChanged,
                   onSubmit: widget.onSubmit,
                   onGithub: widget.onGithub,
-                  onGoogle: widget.onGoogle,
                   onPasswordReset: widget.onPasswordReset,
                 );
                 return SingleChildScrollView(
@@ -301,37 +298,69 @@ class _FtiWebsiteBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF0F2B48), Color(0xFF1E426D), Color(0xFF0F3B5F)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: _blueAccent.withValues(alpha: 0.4),
-          width: 1.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: _blueAccent.withValues(alpha: 0.15),
-            blurRadius: 25,
-            spreadRadius: 2,
-            offset: const Offset(0, 8),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth <= 600;
+        final stackedLinks = constraints.maxWidth < 300;
+        final radius = compact ? 20.0 : 24.0;
+        final links = [
+          (
+            id: 'siakad',
+            icon: Icons.school_rounded,
+            label: 'Siakad Cloud',
+            color: _blueAccent,
+            url: 'https://unhasy.siakadcloud.com/gate/login',
+            destination: 'Siakad Cloud UNHASY',
           ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: Padding(
-            padding: const EdgeInsets.all(22),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final content = Column(
+          (
+            id: 'edlink',
+            icon: Icons.laptop_chromebook_rounded,
+            label: 'EdLink SEVIMA',
+            color: _emeraldAccent,
+            url: 'https://edlink.id/login?r=%2Fclasses&sso_attempt=1',
+            destination: 'EdLink SEVIMA',
+          ),
+          (
+            id: 'website',
+            icon: Icons.language_rounded,
+            label: 'Website FTI',
+            color: _purpleAccent,
+            url: 'https://fti.unhasy.ac.id/',
+            destination: 'Website FTI UNHASY',
+          ),
+        ];
+        return Container(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF0F2B48), Color(0xFF1E426D), Color(0xFF0F3B5F)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(
+              color: _blueAccent.withValues(alpha: compact ? .32 : .4),
+              width: compact ? 1 : 1.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: _blueAccent.withValues(alpha: compact ? .1 : .15),
+                blurRadius: compact ? 16 : 25,
+                spreadRadius: compact ? 0 : 2,
+                offset: Offset(0, compact ? 5 : 8),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(radius),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(
+                sigmaX: compact ? 6 : 10,
+                sigmaY: compact ? 6 : 10,
+              ),
+              child: Padding(
+                padding: EdgeInsets.all(compact ? 15 : 22),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Wrap(
@@ -341,9 +370,9 @@ class _FtiWebsiteBanner extends StatelessWidget {
                       runSpacing: 6,
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: compact ? 9 : 10,
+                            vertical: compact ? 4 : 5,
                           ),
                           decoration: BoxDecoration(
                             color: _emeraldAccent.withValues(alpha: 0.2),
@@ -356,7 +385,7 @@ class _FtiWebsiteBanner extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               _PulsingDot(),
-                              SizedBox(width: 6),
+                              SizedBox(width: compact ? 5 : 6),
                               Flexible(
                                 child: Text(
                                   'PORTAL AKADEMIK RESMI',
@@ -366,7 +395,7 @@ class _FtiWebsiteBanner extends StatelessWidget {
                                     color: Color(0xFF6EE7B7),
                                     fontSize: 10,
                                     fontWeight: FontWeight.w900,
-                                    letterSpacing: 0.8,
+                                    letterSpacing: compact ? 0.7 : 0.8,
                                   ),
                                 ),
                               ),
@@ -383,75 +412,82 @@ class _FtiWebsiteBanner extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    const Text(
+                    SizedBox(height: compact ? 10 : 12),
+                    Text(
                       'Akses Layanan Siakad Cloud, EdLink Daring & FTI UNHASY',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 18,
+                        fontSize: compact ? 16 : 18,
                         fontWeight: FontWeight.w900,
                         height: 1.3,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    SizedBox(height: compact ? 5 : 6),
                     Text(
-                      'Akses portal SEVIMA Platforms untuk KRS/KHS Nilai, '
-                      'EdLink untuk perkuliahan daring, maupun ujian UTS dan '
-                      'UAS, dan Website Resmi Fakultas Teknologi Informasi '
-                      'UNHASY Tebuireng Jombang.',
+                      compact
+                          ? 'KRS/KHS lewat Siakad Cloud, kuliah daring via '
+                                'EdLink, dan informasi resmi dari FTI UNHASY.'
+                          : 'Akses portal SEVIMA Platforms untuk KRS/KHS Nilai, '
+                                'EdLink untuk perkuliahan daring, maupun ujian '
+                                'UTS dan UAS, dan Website Resmi Fakultas '
+                                'Teknologi Informasi UNHASY Tebuireng Jombang.',
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.8),
-                        fontSize: 12,
-                        height: 1.5,
+                        fontSize: compact ? 11 : 12,
+                        height: compact ? 1.45 : 1.5,
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    // Quick Action Shortcuts Inside Banner
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        _QuickBannerChip(
-                          icon: Icons.school_rounded,
-                          label: 'Siakad Cloud',
-                          color: _blueAccent,
-                          onTap: () => _launchUrlHelper(
-                            context,
-                            'https://unhasy.siakadcloud.com/gate/login',
-                            'Siakad Cloud UNHASY',
-                          ),
-                        ),
-                        _QuickBannerChip(
-                          icon: Icons.laptop_chromebook_rounded,
-                          label: 'EdLink SEVIMA',
-                          color: _emeraldAccent,
-                          onTap: () => _launchUrlHelper(
-                            context,
-                            'https://edlink.id/login?r=%2Fclasses&sso_attempt=1',
-                            'EdLink SEVIMA',
-                          ),
-                        ),
-                        _QuickBannerChip(
-                          icon: Icons.language_rounded,
-                          label: 'Website FTI',
-                          color: _purpleAccent,
-                          onTap: () => _launchUrlHelper(
-                            context,
-                            'https://fti.unhasy.ac.id/',
-                            'Website FTI UNHASY',
-                          ),
-                        ),
-                      ],
-                    ),
+                    SizedBox(height: compact ? 12 : 14),
+                    if (compact)
+                      Row(
+                        children: [
+                          for (final link in links)
+                            Expanded(
+                              child: Padding(
+                                padding: EdgeInsets.only(
+                                  right: link.id == links.last.id ? 0 : 6,
+                                ),
+                                child: _QuickBannerLink(
+                                  key: ValueKey('academic-link-${link.id}'),
+                                  icon: link.icon,
+                                  label: link.label,
+                                  color: link.color,
+                                  stacked: stackedLinks,
+                                  onTap: () => _launchUrlHelper(
+                                    context,
+                                    link.url,
+                                    link.destination,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      )
+                    else
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final link in links)
+                            _QuickBannerChip(
+                              icon: link.icon,
+                              label: link.label,
+                              color: link.color,
+                              onTap: () => _launchUrlHelper(
+                                context,
+                                link.url,
+                                link.destination,
+                              ),
+                            ),
+                        ],
+                      ),
                   ],
-                );
-
-                return content;
-              },
+                ),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -497,6 +533,84 @@ class _QuickBannerChip extends StatelessWidget {
             const SizedBox(width: 4),
             Icon(Icons.open_in_new, color: color, size: 10),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickBannerLink extends StatelessWidget {
+  const _QuickBannerLink({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.stacked,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final bool stacked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = stacked
+        ? Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: color, size: 15),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          )
+        : Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: color, size: 14),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          );
+    return Tooltip(
+      message: 'Buka $label',
+      child: Material(
+        color: color.withValues(alpha: .13),
+        borderRadius: BorderRadius.circular(13),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(13),
+          child: Container(
+            height: stacked ? 52 : 42,
+            padding: const EdgeInsets.symmetric(horizontal: 5),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(color: color.withValues(alpha: .35)),
+            ),
+            child: content,
+          ),
         ),
       ),
     );
@@ -733,51 +847,91 @@ class _HeroContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compact = MediaQuery.sizeOf(context).width < 600;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final compact = screenWidth < 600;
+    final narrow = screenWidth < 360;
+    final featureCards = Wrap(
+      alignment: compact ? WrapAlignment.center : WrapAlignment.start,
+      spacing: compact ? 10 : 12,
+      runSpacing: compact ? 10 : 12,
+      children: [
+        _FeatureCard(
+          key: const ValueKey('landing-feature-inventory'),
+          icon: Icons.inventory_2_rounded,
+          title: 'Inventaris Terdata',
+          description: compact
+              ? 'Lihat barang dan ketersediaannya.'
+              : 'Cek daftar barang & ketersediaan secara langsung.',
+          width: _featureCardWidth(context, compact),
+        ),
+        _FeatureCard(
+          key: const ValueKey('landing-feature-access'),
+          icon: Icons.electric_bolt_rounded,
+          title: 'Akses Lengkap',
+          description: compact
+              ? 'Akses fitur kelola inventaris.'
+              : 'Mahasiswa dapat mengakses fitur kelola inventaris.',
+          width: _featureCardWidth(context, compact),
+        ),
+        _FeatureCard(
+          key: const ValueKey('landing-feature-official'),
+          icon: Icons.verified_rounded,
+          title: 'Resmi FTI UNHASY',
+          description: compact
+              ? 'Ekosistem resmi kampus Tebuireng.'
+              : 'Terhubung dengan ekosistem kampus Tebuireng.',
+          width: _featureCardWidth(context, compact),
+        ),
+      ],
+    );
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 20),
+      padding: EdgeInsets.symmetric(vertical: compact ? 12 : 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             padding: EdgeInsets.symmetric(
-              horizontal: compact ? 11 : 14,
-              vertical: compact ? 7 : 8,
+              horizontal: compact ? 10 : 14,
+              vertical: compact ? 6 : 8,
             ),
             decoration: BoxDecoration(
               color: _blueAccent.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(30),
               border: Border.all(color: _blueAccent.withValues(alpha: 0.4)),
             ),
-            child: const Wrap(
+            child: Wrap(
               alignment: WrapAlignment.start,
               crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
+              spacing: compact ? 6 : 8,
               runSpacing: 4,
               children: [
-                Icon(Icons.stars_rounded, color: _blueAccent, size: 16),
+                Icon(
+                  Icons.stars_rounded,
+                  color: _blueAccent,
+                  size: compact ? 15 : 16,
+                ),
                 Text(
                   'LAYANAN DIGITAL PERLENGKAPAN KAMPUS',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: _blueAccent,
-                    fontSize: 11,
+                    fontSize: compact ? 10 : 11,
                     fontWeight: FontWeight.w800,
-                    letterSpacing: 0.6,
+                    letterSpacing: compact ? 0.35 : 0.6,
                   ),
                 ),
               ],
             ),
           ),
-          SizedBox(height: compact ? 16 : 20),
+          SizedBox(height: compact ? 14 : 20),
           Text.rich(
             TextSpan(
               style: TextStyle(
                 color: Colors.white,
-                fontSize: compact ? 31 : 42,
-                height: 1.1,
+                fontSize: compact ? (narrow ? 28 : 30) : 42,
+                height: compact ? 1.12 : 1.1,
                 fontWeight: FontWeight.w900,
-                letterSpacing: -1.5,
+                letterSpacing: compact ? -1 : -1.5,
               ),
               children: [
                 TextSpan(text: 'Pinjam Fasilitas FTI, '),
@@ -785,48 +939,33 @@ class _HeroContent extends StatelessWidget {
                   text: 'Praktis & Terdata.',
                   style: TextStyle(
                     color: _blueAccent,
-                    shadows: [Shadow(color: _blueAccent, blurRadius: 20)],
+                    shadows: [
+                      Shadow(color: _blueAccent, blurRadius: compact ? 12 : 20),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
-          SizedBox(height: compact ? 12 : 16),
+          SizedBox(height: compact ? 10 : 16),
           Text(
-            'Portal peminjaman fasilitas dan barang inventaris resmi Fakultas Teknologi Informasi UNHASY Tebuireng Jombang. Mahasiswa & Admin dapat mengelola peminjaman dalam satu tempat.',
+            compact
+                ? 'Ajukan peminjaman dan cek ketersediaan inventaris resmi '
+                      'FTI UNHASY dalam satu portal.'
+                : 'Portal peminjaman fasilitas dan barang inventaris resmi '
+                      'Fakultas Teknologi Informasi UNHASY Tebuireng Jombang. '
+                      'Mahasiswa & Admin dapat mengelola peminjaman dalam '
+                      'satu tempat.',
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.75),
-              fontSize: compact ? 14 : 15,
-              height: 1.6,
+              fontSize: compact ? 13 : 15,
+              height: compact ? 1.5 : 1.6,
             ),
           ),
-          SizedBox(height: compact ? 20 : 28),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              _FeatureCard(
-                icon: Icons.inventory_2_rounded,
-                title: 'Inventaris Terdata',
-                description:
-                    'Cek daftar barang & ketersediaan secara langsung.',
-                width: _featureCardWidth(context, compact),
-              ),
-              _FeatureCard(
-                icon: Icons.electric_bolt_rounded,
-                title: 'Akses Lengkap',
-                description:
-                    'Mahasiswa dapat mengakses fitur kelola inventaris.',
-                width: _featureCardWidth(context, compact),
-              ),
-              _FeatureCard(
-                icon: Icons.verified_rounded,
-                title: 'Resmi FTI UNHASY',
-                description: 'Terhubung dengan ekosistem kampus Tebuireng.',
-                width: _featureCardWidth(context, compact),
-              ),
-            ],
-          ),
+          SizedBox(height: compact ? 16 : 28),
+          compact
+              ? SizedBox(width: double.infinity, child: featureCards)
+              : featureCards,
         ],
       ),
     );
@@ -835,6 +974,7 @@ class _HeroContent extends StatelessWidget {
 
 class _FeatureCard extends StatelessWidget {
   const _FeatureCard({
+    super.key,
     required this.icon,
     required this.title,
     required this.description,
@@ -848,41 +988,42 @@ class _FeatureCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return SizedBox(
       width: width,
       child: Box(
         style: BoxStyler()
-            .padding(.all(16))
-            .borderRadius(.circular(22))
+            .padding(.all(compact ? 12 : 16))
+            .borderRadius(.circular(compact ? 18 : 22))
             .color(Colors.white.withValues(alpha: .08))
             .border(.color(Colors.white.withValues(alpha: .15))),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              padding: const EdgeInsets.all(9),
+              padding: EdgeInsets.all(compact ? 7 : 9),
               decoration: BoxDecoration(
                 color: _blueAccent.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(compact ? 12 : 14),
               ),
-              child: Icon(icon, color: _blueAccent, size: 20),
+              child: Icon(icon, color: _blueAccent, size: compact ? 18 : 20),
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: compact ? 8 : 12),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.w800,
-                fontSize: 13,
+                fontSize: compact ? 12 : 13,
               ),
             ),
-            const SizedBox(height: 6),
+            SizedBox(height: compact ? 4 : 6),
             Text(
               description,
               style: TextStyle(
                 color: Colors.white.withValues(alpha: 0.65),
                 fontSize: 10,
-                height: 1.4,
+                height: compact ? 1.35 : 1.4,
               ),
             ),
           ],
@@ -914,7 +1055,6 @@ class _AuthCard extends StatelessWidget {
     required this.onRegisterChanged,
     required this.onSubmit,
     required this.onGithub,
-    required this.onGoogle,
     required this.onPasswordReset,
     super.key,
   });
@@ -929,7 +1069,6 @@ class _AuthCard extends StatelessWidget {
   final ValueChanged<bool> onRegisterChanged;
   final VoidCallback onSubmit;
   final VoidCallback onGithub;
-  final VoidCallback onGoogle;
   final VoidCallback onPasswordReset;
 
   @override
@@ -1135,28 +1274,43 @@ class _AuthCard extends StatelessWidget {
                     : Column(
                         key: const ValueKey('login-roles'),
                         children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _RoleButton(
-                                  label: 'Administrator',
-                                  detail: 'Akses administrator',
-                                  icon: Icons.shield_rounded,
-                                  selected: role == 'admin',
-                                  onTap: () => onRoleChanged('admin'),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: _RoleButton(
-                                  label: 'Mahasiswa',
-                                  detail: 'Akses mahasiswa',
-                                  icon: Icons.school_rounded,
-                                  selected: role == 'mhs',
-                                  onTap: () => onRoleChanged('mhs'),
-                                ),
-                              ),
-                            ],
+                          LayoutBuilder(
+                            builder: (context, constraints) => Wrap(
+                              spacing: 10,
+                              runSpacing: 10,
+                              children: [
+                                for (final option in const [
+                                  (
+                                    'admin',
+                                    'Administrator',
+                                    'Akses administrator',
+                                    Icons.shield_rounded,
+                                  ),
+                                  (
+                                    'mhs',
+                                    'Mahasiswa',
+                                    'Akses mahasiswa',
+                                    Icons.school_rounded,
+                                  ),
+                                  (
+                                    'dosen',
+                                    'Dosen',
+                                    'Akses dosen',
+                                    Icons.badge_outlined,
+                                  ),
+                                ])
+                                  SizedBox(
+                                    width: (constraints.maxWidth - 10) / 2,
+                                    child: _RoleButton(
+                                      label: option.$2,
+                                      detail: option.$3,
+                                      icon: option.$4,
+                                      selected: role == option.$1,
+                                      onTap: () => onRoleChanged(option.$1),
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
                           const SizedBox(height: 16),
                         ],
@@ -1231,42 +1385,6 @@ class _AuthCard extends StatelessWidget {
                         key: const ValueKey('social-sign-in'),
                         children: [
                           const _DividerLabel(),
-                          OutlinedButton(
-                            key: const ValueKey('sign-in-google'),
-                            onPressed: busy ? null : onGoogle,
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size.fromHeight(50),
-                              foregroundColor: _navyDark,
-                              side: const BorderSide(color: _lineBorder),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  'G',
-                                  key: ValueKey('google-logo'),
-                                  style: TextStyle(
-                                    color: Color(0xFF4285F4),
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    'Lanjutkan dengan Google',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 10),
                           OutlinedButton(
                             key: const ValueKey('sign-in-github'),
                             onPressed: busy ? null : onGithub,

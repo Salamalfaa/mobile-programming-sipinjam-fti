@@ -38,10 +38,13 @@ class ProfileController extends Controller
 
     public function updateProfile(Request $request, string $uid): JsonResponse
     {
-        abort_unless($this->currentProfile($request)->id === $uid, 403, 'Profil hanya dapat diubah oleh pemilik akun.');
+        $actor = $this->currentProfile($request);
+        abort_unless($actor->id === $uid, 403, 'Profil hanya dapat diubah oleh pemilik akun.');
         $fields = $request->validate([
             'name' => ['sometimes', 'string', 'max:150'],
             'nim' => ['sometimes', 'string', 'max:40'],
+            'nidn' => ['sometimes', 'string', 'max:40'],
+            'nip' => ['sometimes', 'string', 'max:40'],
             'prodi' => ['sometimes', 'string', 'max:100'],
             'angkatan' => ['sometimes', 'string', 'max:40'],
             'kelas' => ['sometimes', 'string', 'max:40'],
@@ -49,6 +52,11 @@ class ProfileController extends Controller
             'photo_path' => ['sometimes', 'string', 'max:2048'],
             'ktm_path' => ['sometimes', 'string', 'max:2048'],
         ]);
+        abort_if(
+            $actor->role !== 'dosen' && (array_key_exists('nidn', $fields) || array_key_exists('nip', $fields)),
+            403,
+            'NIDN dan NIP hanya dapat diubah pada profil Dosen.',
+        );
 
         if ($fields !== []) {
             $fields['updated_at'] = now();
@@ -56,6 +64,24 @@ class ProfileController extends Controller
         }
 
         return $this->profile($request, $uid);
+    }
+
+    public function updateLecturerIdentifiers(Request $request, string $uid): JsonResponse
+    {
+        $this->requireAdmin($request);
+        $values = $request->validate([
+            'nidn' => ['required', 'string', 'max:40'],
+            'nip' => ['required', 'string', 'max:40'],
+        ]);
+        $updated = DB::table('profiles')->where('id', $uid)->where('role', 'dosen')
+            ->update([
+                'nidn' => trim($values['nidn']),
+                'nip' => trim($values['nip']),
+                'updated_at' => now(),
+            ]);
+        abort_if($updated === 0 && ! DB::table('profiles')->where('id', $uid)->where('role', 'dosen')->exists(), 404, 'Akun dosen tidak ditemukan.');
+
+        return $this->envelope(true);
     }
 
     public function savePreferences(Request $request, string $uid): JsonResponse
@@ -87,12 +113,17 @@ class ProfileController extends Controller
     public function setAccountActive(Request $request, string $uid): JsonResponse
     {
         $admin = $this->requireAdmin($request);
-        $values = $request->validate(['active' => ['required', 'boolean']]);
+        $values = $request->validate([
+            'active' => ['required', 'boolean'],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+        $reason = trim((string) ($values['reason'] ?? ''));
+        abort_if(! $values['active'] && $reason === '', 422, 'Alasan penonaktifan wajib diisi.');
         abort_if($uid === $admin->id, 422, 'Akun administrator yang sedang digunakan tidak dapat diubah.');
 
-        DB::transaction(function () use ($uid, $values): void {
-            $student = DB::table('profiles')->where('id', $uid)->lockForUpdate()->first();
-            abort_if($student === null || $student->role !== 'mhs', 404, 'Akun mahasiswa tidak ditemukan.');
+        DB::transaction(function () use ($uid, $values, $reason): void {
+            $managedAccount = DB::table('profiles')->where('id', $uid)->lockForUpdate()->first();
+            abort_if($managedAccount === null || ! in_array($managedAccount->role, ['mhs', 'dosen'], true), 404, 'Akun mahasiswa atau dosen tidak ditemukan.');
             if (! $values['active']) {
                 $hasOpenLoan = DB::table('loans')->where('user_id', $uid)
                     ->whereIn('status', ['pending', 'approved', 'active'])->exists();
@@ -101,7 +132,8 @@ class ProfileController extends Controller
 
             DB::table('profiles')->where('id', $uid)->update([
                 'is_active' => $values['active'],
-                'activation_notice_pending' => $values['active'] && ! $student->is_active,
+                'deactivation_reason' => $values['active'] ? '' : $reason,
+                'activation_notice_pending' => $values['active'] && ! $managedAccount->is_active,
                 'updated_at' => now(),
             ]);
         });
@@ -113,17 +145,23 @@ class ProfileController extends Controller
     {
         $actor = $this->currentProfile($request);
         abort_unless($actor->id === $uid || $actor->role === 'admin', 403, 'Status akun tidak dapat diakses.');
-        $active = DB::table('profiles')->where('id', $uid)->value('is_active');
-        abort_if($active === null, 404, 'Profil akun tidak ditemukan.');
+        $profile = DB::table('profiles')->where('id', $uid)->first([
+            'is_active',
+            'deactivation_reason',
+        ]);
+        abort_if($profile === null, 404, 'Profil akun tidak ditemukan.');
 
-        return $this->envelope((bool) $active);
+        return $this->envelope([
+            'active' => (bool) $profile->is_active,
+            'deactivation_reason' => $profile->deactivation_reason ?? '',
+        ]);
     }
 
     public function consumeActivationNotice(Request $request): JsonResponse
     {
         $id = $this->currentProfile($request)->id;
         $pending = DB::transaction(function () use ($id): bool {
-            $row = DB::table('profiles')->where('id', $id)->where('role', 'mhs')->where('is_active', true)
+            $row = DB::table('profiles')->where('id', $id)->whereIn('role', ['mhs', 'dosen'])->where('is_active', true)
                 ->lockForUpdate()->first(['activation_notice_pending']);
             if ($row === null) {
                 return false;

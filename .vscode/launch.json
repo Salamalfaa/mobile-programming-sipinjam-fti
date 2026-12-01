@@ -5,7 +5,6 @@
             "name": "SiPinjam FTI",
             "request": "launch",
             "type": "dart",
-            "preLaunchTask": "Start Laravel API",
             "args": [
                 "--dart-define=SUPABASE_URL=https://dgjvxojxtrmgdziitvae.supabase.co",
                 "--dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_OnB4GI20L4Qkhy4IYXPpbQ_Yrme7_FE"

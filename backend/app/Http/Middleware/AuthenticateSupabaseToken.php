@@ -50,7 +50,10 @@ class AuthenticateSupabaseToken
         }
 
         $profile = DB::table('profiles')->where('id', $claims['sub'])->first();
-        if ($profile === null || ! ($profile->is_active ?? true)) {
+        if ($profile === null) {
+            return response()->json(['message' => 'Akun tidak ditemukan atau sedang dinonaktifkan.'], 403);
+        }
+        if (! ($profile->is_active ?? true) && ! $request->routeIs('profiles.active-status')) {
             return response()->json(['message' => 'Akun tidak ditemukan atau sedang dinonaktifkan.'], 403);
         }
 

@@ -4,12 +4,14 @@ class _StudentsPage extends StatefulWidget {
   const _StudentsPage({
     required this.backend,
     required this.roleFilter,
+    required this.searchQuery,
     required this.active,
     this.onManageOptions,
   });
 
   final AccountBackend backend;
   final String roleFilter;
+  final String searchQuery;
   final bool active;
   final VoidCallback? onManageOptions;
 
@@ -26,6 +28,11 @@ class _StudentsPageState extends State<_StudentsPage> {
   AccountBackend get backend => widget.backend;
   String get roleFilter => widget.roleFilter;
   VoidCallback? get onManageOptions => widget.onManageOptions;
+  String get roleLabel => switch (roleFilter) {
+    'admin' => 'Administrator',
+    'dosen' => 'Dosen',
+    _ => 'Mahasiswa',
+  };
 
   @override
   void initState() {
@@ -78,7 +85,7 @@ class _StudentsPageState extends State<_StudentsPage> {
     super.dispose();
   }
 
-  Future<void> _showStudentProfile(
+  Future<void> _showAccountProfile(
     BuildContext context,
     LocalAccount account,
   ) async {
@@ -107,6 +114,8 @@ class _StudentsPageState extends State<_StudentsPage> {
               }
 
               final profile = snapshot.data!;
+              final isStudent = account.role == 'mhs';
+              final isLecturer = account.role == 'dosen';
               final photoPath = profile['photo_path'] as String? ?? '';
               final ktmPath = profile['ktm_path'] as String? ?? '';
               Widget profileImage(
@@ -191,7 +200,7 @@ class _StudentsPageState extends State<_StudentsPage> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Biodata Mahasiswa',
+                            'Biodata ${isStudent ? 'Mahasiswa' : 'Dosen'}',
                             style: Theme.of(context).textTheme.titleLarge
                                 ?.copyWith(fontWeight: FontWeight.w800),
                           ),
@@ -214,7 +223,7 @@ class _StudentsPageState extends State<_StudentsPage> {
                             profileImage(
                               photoPath,
                               ktm: false,
-                              key: 'student-profile-photo-preview',
+                              key: 'managed-account-profile-photo-preview',
                               title: 'Foto profil ${value('name')}',
                             ),
                             const SizedBox(width: 14),
@@ -231,34 +240,41 @@ class _StudentsPageState extends State<_StudentsPage> {
                                   ),
                                   const SizedBox(height: 4),
                                   Text(value('email')),
-                                  Text(
-                                    profile['school_email_verified'] == true
-                                        ? 'Email mahasiswa terverifikasi'
-                                        : 'Email mahasiswa belum terverifikasi',
-                                    style: TextStyle(
-                                      color:
-                                          profile['school_email_verified'] ==
-                                              true
-                                          ? _emeraldAccent
-                                          : _textMuted,
-                                      fontSize: 12,
+                                  if (isStudent)
+                                    Text(
+                                      profile['school_email_verified'] == true
+                                          ? 'Email mahasiswa terverifikasi'
+                                          : 'Email mahasiswa belum terverifikasi',
+                                      style: TextStyle(
+                                        color:
+                                            profile['school_email_verified'] ==
+                                                true
+                                            ? _emeraldAccent
+                                            : _textMuted,
+                                        fontSize: 12,
+                                      ),
                                     ),
-                                  ),
                                 ],
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 14),
-                        for (final detail in const [
-                          ('NIM', 'nim', Icons.numbers_rounded),
-                          ('Program studi', 'prodi', Icons.school_outlined),
-                          (
-                            'Angkatan / semester',
-                            'angkatan',
-                            Icons.event_outlined,
-                          ),
-                          ('Kode kelas', 'kelas', Icons.class_outlined),
+                        for (final detail in [
+                          if (isStudent) ...const [
+                            ('NIM', 'nim', Icons.numbers_rounded),
+                            ('Program studi', 'prodi', Icons.school_outlined),
+                            (
+                              'Angkatan / semester',
+                              'angkatan',
+                              Icons.event_outlined,
+                            ),
+                            ('Kode kelas', 'kelas', Icons.class_outlined),
+                          ],
+                          if (isLecturer) ...const [
+                            ('NIDN', 'nidn', Icons.badge_outlined),
+                            ('NIP', 'nip', Icons.badge_outlined),
+                          ],
                           ('Alamat', 'alamat', Icons.location_on_outlined),
                         ])
                           ListTile(
@@ -268,19 +284,21 @@ class _StudentsPageState extends State<_StudentsPage> {
                             title: Text(detail.$1),
                             subtitle: Text(value(detail.$2)),
                           ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Foto KTM',
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 8),
-                        profileImage(
-                          ktmPath,
-                          ktm: true,
-                          key: 'student-ktm-photo-preview',
-                          title: 'Foto KTM ${value('name')}',
-                        ),
+                        if (isStudent) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'Foto KTM',
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 8),
+                          profileImage(
+                            ktmPath,
+                            ktm: true,
+                            key: 'student-ktm-photo-preview',
+                            title: 'Foto KTM ${value('name')}',
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -298,38 +316,14 @@ class _StudentsPageState extends State<_StudentsPage> {
     LocalAccount account,
   ) async {
     final nextActive = !account.isActive;
-    final confirmed = await showDialog<bool>(
+    final reason = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        icon: Icon(
-          nextActive ? Icons.person_outline_rounded : Icons.person_off_rounded,
-          color: nextActive
-              ? _emeraldAccent
-              : Theme.of(context).colorScheme.error,
-        ),
-        title: Text(
-          nextActive ? 'Aktifkan kembali akun?' : 'Nonaktifkan akun?',
-        ),
-        content: Text(
-          nextActive
-              ? 'Akun ${account.name} dapat masuk kembali setelah diaktifkan.'
-              : 'Akun ${account.name} tidak dapat masuk lagi. Riwayat akun tetap tersimpan. Pastikan tidak ada pinjaman yang belum selesai.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(nextActive ? 'Aktifkan' : 'Nonaktifkan'),
-          ),
-        ],
-      ),
+      builder: (_) =>
+          _AccountActivationDialog(account: account, activate: nextActive),
     );
-    if (confirmed != true) return;
+    if (reason == null) return;
     try {
-      await backend.setAccountActive(account.uid, nextActive);
+      await backend.setAccountActive(account.uid, nextActive, reason: reason);
       if (context.mounted) {
         _showSnackBar(
           context,
@@ -389,10 +383,46 @@ class _StudentsPageState extends State<_StudentsPage> {
     }
   }
 
-  Future<void> _deleteStudentAccount(
+  Future<void> _editLecturerIdentifiers(
     BuildContext context,
     LocalAccount account,
   ) async {
+    final selected = await showDialog<(String, String)>(
+      context: context,
+      builder: (context) => _LecturerIdentifiersDialog(
+        lecturerName: account.name,
+        initialNidn: account.nidn,
+        initialNip: account.nip,
+      ),
+    );
+    if (selected == null) return;
+    try {
+      await backend.updateLecturerIdentifiers(
+        uid: account.uid,
+        nidn: selected.$1,
+        nip: selected.$2,
+      );
+      if (context.mounted) {
+        _showSnackBar(
+          context,
+          'Data dosen ${account.name} berhasil diperbarui.',
+        );
+      }
+    } catch (error) {
+      if (context.mounted) {
+        _showSnackBar(
+          context,
+          'Data dosen gagal diperbarui: ${_authError(error)}',
+        );
+      }
+    }
+  }
+
+  Future<void> _deleteManagedAccount(
+    BuildContext context,
+    LocalAccount account,
+  ) async {
+    final roleName = account.role == 'dosen' ? 'dosen' : 'mahasiswa';
     var emailMatches = false;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -402,14 +432,14 @@ class _StudentsPageState extends State<_StudentsPage> {
             Icons.person_remove_alt_1_rounded,
             color: Theme.of(dialogContext).colorScheme.error,
           ),
-          title: const Text('Hapus akun mahasiswa?'),
+          title: Text('Hapus akun $roleName?'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Akun ${account.email} akan dihapus permanen dari Supabase Authentication dan profilnya. Riwayat pinjaman yang sudah selesai tetap tersimpan tanpa nama, NIM, atau program studi. Pinjaman yang belum selesai harus diselesaikan terlebih dahulu.',
+                  'Akun ${account.email} akan dihapus permanen dari Supabase Authentication dan profilnya. Riwayat pinjaman yang sudah selesai tetap tersimpan tanpa identitas peminjam. Pinjaman yang belum selesai harus diselesaikan terlebih dahulu.',
                 ),
                 const SizedBox(height: 16),
                 Text(
@@ -458,7 +488,7 @@ class _StudentsPageState extends State<_StudentsPage> {
     if (confirmed != true) return;
 
     try {
-      final warning = await backend.deleteStudentAccount(account.uid);
+      final warning = await backend.deleteManagedAccount(account.uid);
       if (context.mounted) {
         _showSnackBar(
           context,
@@ -480,11 +510,13 @@ class _StudentsPageState extends State<_StudentsPage> {
         lastSeen != null &&
         now.difference(lastSeen) <= const Duration(minutes: 2) &&
         !now.isBefore(lastSeen);
-    final accountDetails = Column(
+    final accountIdentityDetails = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           account.name,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: colors.onSurface,
             fontWeight: FontWeight.w800,
@@ -494,6 +526,8 @@ class _StudentsPageState extends State<_StudentsPage> {
         const SizedBox(height: 2),
         Text(
           account.email,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11),
         ),
         if (account.role == 'mhs')
@@ -501,6 +535,8 @@ class _StudentsPageState extends State<_StudentsPage> {
             account.schoolEmailVerified
                 ? 'Email mahasiswa: ${account.schoolEmail}'
                 : 'Email mahasiswa belum diverifikasi',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: account.schoolEmailVerified
                   ? const Color(0xFF047857)
@@ -533,15 +569,31 @@ class _StudentsPageState extends State<_StudentsPage> {
               ),
             ],
           ),
-        const SizedBox(height: 7),
-        _AdminPresenceBadge(lastSeenAt: lastSeen, online: online),
+        if (account.role == 'dosen' &&
+            (account.nidn.isNotEmpty || account.nip.isNotEmpty))
+          Text(
+            [
+              if (account.nidn.isNotEmpty) 'NIDN ${account.nidn}',
+              if (account.nip.isNotEmpty) 'NIP ${account.nip}',
+            ].join(' · '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: colors.onSurfaceVariant, fontSize: 10),
+          ),
       ],
+    );
+    final presence = _AdminPresenceBadge(lastSeenAt: lastSeen, online: online);
+    final accountDetails = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [accountIdentityDetails, const SizedBox(height: 7), presence],
     );
     final roleChip = Chip(
       visualDensity: VisualDensity.compact,
       label: Text(
         account.role == 'admin'
             ? 'Administrator'
+            : account.role == 'dosen'
+            ? 'Dosen · ${account.isActive ? 'Aktif' : 'Nonaktif'}'
             : account.isActive
             ? 'Mahasiswa · Aktif'
             : 'Mahasiswa · Nonaktif',
@@ -551,6 +603,13 @@ class _StudentsPageState extends State<_StudentsPage> {
     final actions = Wrap(
       spacing: 0,
       children: [
+        if (account.role == 'dosen')
+          IconButton(
+            key: ValueKey('edit-lecturer-data-${account.uid}'),
+            tooltip: 'Ubah data dosen',
+            onPressed: () => _editLecturerIdentifiers(context, account),
+            icon: const Icon(Icons.edit_note_rounded, color: _bluePrimary),
+          ),
         if (account.role == 'mhs')
           IconButton(
             key: ValueKey('edit-student-academics-${account.uid}'),
@@ -558,14 +617,16 @@ class _StudentsPageState extends State<_StudentsPage> {
             onPressed: () => _editStudentAcademics(context, account),
             icon: const Icon(Icons.edit_note_rounded, color: _bluePrimary),
           ),
-        if (account.role == 'mhs')
+        if (account.role == 'mhs' || account.role == 'dosen')
           IconButton(
-            key: ValueKey('view-student-profile-${account.uid}'),
-            tooltip: 'Lihat biodata mahasiswa',
-            onPressed: () => _showStudentProfile(context, account),
+            key: ValueKey(
+              '${account.role == 'mhs' ? 'view-student' : 'view-lecturer'}-profile-${account.uid}',
+            ),
+            tooltip: 'Lihat biodata akun',
+            onPressed: () => _showAccountProfile(context, account),
             icon: const Icon(Icons.badge_outlined, color: _bluePrimary),
           ),
-        if (account.role == 'mhs')
+        if (account.role == 'mhs' || account.role == 'dosen')
           IconButton(
             tooltip: account.isActive ? 'Nonaktifkan akun' : 'Aktifkan akun',
             onPressed: () => _setAccountActive(context, account),
@@ -576,11 +637,13 @@ class _StudentsPageState extends State<_StudentsPage> {
               color: account.isActive ? colors.error : _emeraldAccent,
             ),
           ),
-        if (account.role == 'mhs')
+        if (account.role == 'mhs' || account.role == 'dosen')
           IconButton(
-            key: ValueKey('delete-student-account-${account.uid}'),
-            tooltip: 'Hapus akun mahasiswa secara permanen',
-            onPressed: () => _deleteStudentAccount(context, account),
+            key: ValueKey(
+              '${account.role == 'mhs' ? 'delete-student' : 'delete-lecturer'}-account-${account.uid}',
+            ),
+            tooltip: 'Hapus akun $roleLabel secara permanen',
+            onPressed: () => _deleteManagedAccount(context, account),
             icon: Icon(Icons.delete_outline_rounded, color: colors.error),
           ),
       ],
@@ -591,16 +654,16 @@ class _StudentsPageState extends State<_StudentsPage> {
         final identity = Row(
           children: [
             avatar,
-            const SizedBox(width: 14),
-            Expanded(child: accountDetails),
+            const SizedBox(width: 12),
+            Expanded(child: accountIdentityDetails),
           ],
         );
         return Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.all(16),
+          margin: const EdgeInsets.only(bottom: 9),
+          padding: EdgeInsets.all(constraints.maxWidth < 640 ? 12 : 16),
           decoration: BoxDecoration(
             color: colors.surface,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: Theme.of(context).dividerColor),
           ),
           child: constraints.maxWidth < 640
@@ -608,12 +671,16 @@ class _StudentsPageState extends State<_StudentsPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     identity,
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     Wrap(
-                      alignment: WrapAlignment.end,
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 8,
+                      runSpacing: 6,
                       crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [roleChip, actions],
+                      children: [presence, roleChip],
                     ),
+                    const SizedBox(height: 2),
+                    Align(alignment: Alignment.centerRight, child: actions),
                   ],
                 )
               : Row(
@@ -647,15 +714,20 @@ class _StudentsPageState extends State<_StudentsPage> {
   @override
   Widget build(BuildContext context) {
     final isStudentList = roleFilter == 'mhs';
+    final isLecturerList = roleFilter == 'dosen';
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
         _PageTitle(
-          title: isStudentList
-              ? 'Kelola Akun Mahasiswa'
-              : 'Kelola Akun Administrator',
-          subtitle: isStudentList
+          title: widget.searchQuery.trim().isEmpty
+              ? 'Kelola Akun $roleLabel'
+              : 'Hasil Pencarian Akun',
+          subtitle: widget.searchQuery.trim().isNotEmpty
+              ? 'Hasil dari seluruh role berdasarkan nama atau email.'
+              : isStudentList
               ? 'Tinjau email kampus tertaut, akun GitHub, dan data akademik.'
+              : isLecturerList
+              ? 'Kelola biodata, NIDN/NIP, dan status akun dosen.'
               : 'Tinjau akun Administrator yang memiliki akses ke portal.',
           trailing: Wrap(
             spacing: 8,
@@ -693,18 +765,176 @@ class _StudentsPageState extends State<_StudentsPage> {
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
-    final accounts = _accounts
-        .where((account) => account.role == roleFilter)
-        .toList();
+    final query = widget.searchQuery.trim().toLowerCase();
+    final accounts = _accounts.where((account) {
+      if (query.isEmpty) return account.role == roleFilter;
+      return account.name.toLowerCase().contains(query) ||
+          account.email.toLowerCase().contains(query);
+    }).toList();
     if (accounts.isEmpty) {
-      return const _StatusStrip(
-        title: 'Belum ada akun pada kategori ini',
-        detail: 'Akun yang sesuai akan muncul di daftar ini.',
+      return _StatusStrip(
+        title: query.isEmpty
+            ? 'Belum ada akun pada kategori ini'
+            : 'Akun tidak ditemukan',
+        detail: query.isEmpty
+            ? 'Akun yang sesuai akan muncul di daftar ini.'
+            : 'Coba kata kunci nama atau email lain.',
       );
     }
     return Column(
       children: [
         for (final account in accounts) _accountCard(context, account),
+      ],
+    );
+  }
+}
+
+class _AccountActivationDialog extends StatefulWidget {
+  const _AccountActivationDialog({
+    required this.account,
+    required this.activate,
+  });
+
+  final LocalAccount account;
+  final bool activate;
+
+  @override
+  State<_AccountActivationDialog> createState() =>
+      _AccountActivationDialogState();
+}
+
+class _AccountActivationDialogState extends State<_AccountActivationDialog> {
+  final _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final activate = widget.activate;
+    return AlertDialog(
+      icon: Container(
+        width: 52,
+        height: 52,
+        decoration: BoxDecoration(
+          color: (activate ? _emeraldAccent : colors.error).withValues(
+            alpha: .12,
+          ),
+          shape: BoxShape.circle,
+        ),
+        child: Icon(
+          activate ? Icons.person_add_alt_1_rounded : Icons.person_off_rounded,
+          color: activate ? _emeraldAccent : colors.error,
+        ),
+      ),
+      title: Text(
+        activate ? 'Aktifkan kembali akun?' : 'Nonaktifkan akun?',
+        textAlign: TextAlign.center,
+      ),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                activate
+                    ? 'Akun ${widget.account.name} dapat masuk kembali. '
+                          'Alasan penonaktifan sebelumnya akan dihapus.'
+                    : 'Akun ${widget.account.name} tidak dapat masuk selama '
+                          'dinonaktifkan. Pastikan pinjaman yang belum selesai '
+                          'sudah ditangani.',
+                textAlign: TextAlign.center,
+              ),
+              if (!activate) ...[
+                const SizedBox(height: 18),
+                Text(
+                  'Alasan penonaktifan',
+                  style: TextStyle(
+                    color: colors.onSurface,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  key: const ValueKey('account-deactivation-reason'),
+                  controller: _reason,
+                  autofocus: true,
+                  maxLength: 500,
+                  minLines: 3,
+                  maxLines: 5,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(
+                    hintText: 'Jelaskan alasan agar pemilik akun memahami.',
+                    helperText: 'Alasan ini akan terlihat oleh pemilik akun.',
+                    alignLabelWithHint: true,
+                    filled: true,
+                    fillColor: colors.surfaceContainerHighest.withValues(
+                      alpha: .35,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ],
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    activate
+                        ? Icons.info_outline_rounded
+                        : Icons.shield_outlined,
+                    size: 17,
+                    color: colors.primary,
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      activate
+                          ? 'Pengguna akan langsung kembali ke dashboard.'
+                          : 'Riwayat akun tetap tersimpan. Perubahan ini '
+                                'tidak menghapus data atau riwayat akun.',
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        fontSize: 12,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('cancel-account-status-change'),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        FilledButton.icon(
+          key: const ValueKey('confirm-account-status-change'),
+          onPressed: !activate && _reason.text.trim().isEmpty
+              ? null
+              : () => Navigator.pop(context, _reason.text.trim()),
+          icon: Icon(
+            activate ? Icons.check_circle_outline_rounded : Icons.lock_rounded,
+          ),
+          label: Text(activate ? 'Aktifkan' : 'Nonaktifkan'),
+          style: FilledButton.styleFrom(
+            backgroundColor: activate ? _emeraldAccent : colors.error,
+            foregroundColor: activate ? Colors.white : colors.onError,
+          ),
+        ),
       ],
     );
   }
@@ -722,6 +952,13 @@ class _AccountsPage extends StatefulWidget {
 
 class _AccountsPageState extends State<_AccountsPage> {
   String _role = 'mhs';
+  final _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   Future<void> _manageProfileOptions() async {
     await showDialog<void>(
@@ -731,76 +968,182 @@ class _AccountsPageState extends State<_AccountsPage> {
     );
   }
 
+  Widget _roleTab(
+    BuildContext context,
+    (String, String, IconData) option, {
+    required double width,
+    bool iconOnly = false,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    final selected = _role == option.$1;
+    return SizedBox(
+      width: width,
+      child: Material(
+        color: selected ? colors.primaryContainer : colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(13),
+          side: BorderSide(
+            color: selected
+                ? colors.primary.withValues(alpha: .28)
+                : colors.outlineVariant,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: ValueKey('account-tab-${option.$1}'),
+          onTap: () => setState(() => _role = option.$1),
+          child: SizedBox(
+            height: 42,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: iconOnly
+                  ? Semantics(
+                      label: option.$2,
+                      button: true,
+                      selected: selected,
+                      child: Tooltip(
+                        message: option.$2,
+                        child: Icon(
+                          option.$3,
+                          size: 19,
+                          color: selected
+                              ? colors.primary
+                              : colors.onSurfaceVariant,
+                        ),
+                      ),
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          option.$3,
+                          size: 16,
+                          color: selected
+                              ? colors.primary
+                              : colors.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            option.$2,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: selected
+                                  ? colors.primary
+                                  : colors.onSurface,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _accountSearch(BuildContext context, {bool phone = false}) {
+    final colors = Theme.of(context).colorScheme;
+    return TextField(
+      key: const ValueKey('account-search'),
+      controller: _searchController,
+      textInputAction: TextInputAction.search,
+      onChanged: (_) => setState(() {}),
+      decoration: InputDecoration(
+        hintText: phone ? 'Cari akun' : 'Cari nama akun dari semua role',
+        prefixIcon: const Icon(Icons.search_rounded),
+        isDense: phone,
+        prefixIconConstraints: phone
+            ? const BoxConstraints(minWidth: 38, minHeight: 42)
+            : null,
+        suffixIcon: _searchController.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Hapus pencarian',
+                onPressed: () {
+                  _searchController.clear();
+                  setState(() {});
+                },
+                icon: const Icon(Icons.close_rounded),
+              ),
+        filled: true,
+        fillColor: colors.surface,
+        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: colors.outlineVariant),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: colors.outlineVariant),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
-            if (constraints.maxWidth < 620) {
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Row(
-                  children: [
+            const roles = [
+              ('mhs', 'Mahasiswa', Icons.school_outlined),
+              ('admin', 'Administrator', Icons.admin_panel_settings_outlined),
+              ('dosen', 'Dosen', Icons.badge_outlined),
+            ];
+            final phone = constraints.maxWidth < 600;
+            final compact = constraints.maxWidth < 760;
+            final gap = 6.0;
+            final selector = Row(
+              key: const ValueKey('account-role-selector'),
+              children: [
+                for (var index = 0; index < roles.length; index++) ...[
+                  if (index > 0) SizedBox(width: gap),
+                  if (phone)
+                    _roleTab(context, roles[index], width: 42, iconOnly: true)
+                  else if (compact)
                     Expanded(
-                      child: OutlinedButton.icon(
-                        key: const ValueKey('account-tab-students'),
-                        onPressed: () => setState(() => _role = 'mhs'),
-                        icon: const Icon(Icons.school_outlined),
-                        label: const Text(
-                          'Mahasiswa',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: _role == 'mhs'
-                              ? Theme.of(context).colorScheme.primaryContainer
-                              : null,
-                        ),
+                      child: _roleTab(
+                        context,
+                        roles[index],
+                        width: double.infinity,
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        key: const ValueKey('account-tab-administrators'),
-                        onPressed: () => setState(() => _role = 'admin'),
-                        icon: const Icon(Icons.admin_panel_settings_outlined),
-                        label: const Text(
-                          'Administrator',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: _role == 'admin'
-                              ? Theme.of(context).colorScheme.primaryContainer
-                              : null,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }
+                    )
+                  else
+                    _roleTab(context, roles[index], width: 132),
+                ],
+              ],
+            );
             return Padding(
               padding: const EdgeInsets.only(bottom: 14),
-              child: SegmentedButton<String>(
-                key: const ValueKey('account-role-segments'),
-                segments: const [
-                  ButtonSegment(
-                    value: 'mhs',
-                    icon: Icon(Icons.school_outlined),
-                    label: Text('Kelola Akun Mahasiswa'),
-                  ),
-                  ButtonSegment(
-                    value: 'admin',
-                    icon: Icon(Icons.admin_panel_settings_outlined),
-                    label: Text('Kelola Akun Administrator'),
-                  ),
-                ],
-                selected: {_role},
-                onSelectionChanged: (selection) =>
-                    setState(() => _role = selection.first),
-              ),
+              child: phone
+                  ? Row(
+                      children: [
+                        selector,
+                        const SizedBox(width: 8),
+                        Expanded(child: _accountSearch(context, phone: true)),
+                      ],
+                    )
+                  : compact
+                  ? Column(
+                      children: [
+                        selector,
+                        const SizedBox(height: 10),
+                        _accountSearch(context),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        selector,
+                        const SizedBox(width: 12),
+                        Expanded(child: _accountSearch(context)),
+                      ],
+                    ),
             );
           },
         ),
@@ -808,6 +1151,7 @@ class _AccountsPageState extends State<_AccountsPage> {
           child: _StudentsPage(
             backend: widget.backend,
             roleFilter: _role,
+            searchQuery: _searchController.text,
             active: widget.active,
             onManageOptions: _manageProfileOptions,
           ),
@@ -815,6 +1159,71 @@ class _AccountsPageState extends State<_AccountsPage> {
       ],
     );
   }
+}
+
+class _LecturerIdentifiersDialog extends StatefulWidget {
+  const _LecturerIdentifiersDialog({
+    required this.lecturerName,
+    required this.initialNidn,
+    required this.initialNip,
+  });
+
+  final String lecturerName;
+  final String initialNidn;
+  final String initialNip;
+
+  @override
+  State<_LecturerIdentifiersDialog> createState() =>
+      _LecturerIdentifiersDialogState();
+}
+
+class _LecturerIdentifiersDialogState
+    extends State<_LecturerIdentifiersDialog> {
+  late final _nidn = TextEditingController(text: widget.initialNidn);
+  late final _nip = TextEditingController(text: widget.initialNip);
+
+  @override
+  void dispose() {
+    _nidn.dispose();
+    _nip.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Ubah data dosen · ${widget.lecturerName}'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(
+          key: const ValueKey('edit-lecturer-nidn'),
+          controller: _nidn,
+          maxLength: 40,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'NIDN (opsional)'),
+        ),
+        TextField(
+          key: const ValueKey('edit-lecturer-nip'),
+          controller: _nip,
+          maxLength: 40,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'NIP (opsional)'),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Batal'),
+      ),
+      FilledButton(
+        key: const ValueKey('save-lecturer-identifiers'),
+        onPressed: () =>
+            Navigator.pop(context, (_nidn.text.trim(), _nip.text.trim())),
+        child: const Text('Simpan'),
+      ),
+    ],
+  );
 }
 
 class _StudentAcademicEditorDialog extends StatefulWidget {
@@ -1362,7 +1771,7 @@ class _ProvisionAccountDialogState extends State<_ProvisionAccountDialog> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Tambahkan akun mahasiswa atau administrator.',
+                              'Buat akun Mahasiswa, Dosen, atau Administrator.',
                               style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(
                                     color: colors.onSurfaceVariant,
@@ -1456,6 +1865,7 @@ class _ProvisionAccountDialogState extends State<_ProvisionAccountDialog> {
                           value: 'admin',
                           child: Text('Administrator'),
                         ),
+                        DropdownMenuItem(value: 'dosen', child: Text('Dosen')),
                       ],
                       onChanged: _submitting
                           ? null

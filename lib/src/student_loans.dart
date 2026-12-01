@@ -919,7 +919,7 @@ class _LoansPageState extends State<_LoansPage> {
                           const SizedBox(width: 9),
                           Expanded(
                             child: Text(
-                              'Hasil pemeriksaan akan tersimpan di riwayat Mahasiswa, '
+                              'Hasil pemeriksaan akan tersimpan di riwayat peminjam, '
                               'memperbarui kondisi inventaris, dan menambah stok kembali.',
                               style: TextStyle(
                                 color: colors.onSecondaryContainer,
@@ -1115,7 +1115,7 @@ class _LoansPageState extends State<_LoansPage> {
               maxLines: 5,
               maxLength: 1000,
               decoration: const InputDecoration(
-                hintText: 'Tulis instruksi pengembalian untuk mahasiswa...',
+                hintText: 'Tulis instruksi pengembalian untuk peminjam...',
                 border: OutlineInputBorder(),
               ),
             ),
@@ -1227,7 +1227,7 @@ class _LoansPageState extends State<_LoansPage> {
               const SizedBox(height: 12),
               const Text(
                 'QR berlaku 15 menit dan hanya dapat dipakai satu kali. '
-                'Minta mahasiswa memindainya dari menu Konfirmasi QR.',
+                'Minta peminjam memindainya dari menu Konfirmasi QR.',
                 textAlign: TextAlign.center,
               ),
             ],
@@ -1290,8 +1290,11 @@ class _LoansPageState extends State<_LoansPage> {
             loan.itemName,
             loan.itemCode,
             if (widget.administrator) loan.borrowerName,
+            if (widget.administrator) loan.borrowerRole,
             if (widget.administrator) loan.nim,
             if (widget.administrator) loan.prodi,
+            if (widget.administrator) loan.nidn,
+            if (widget.administrator) loan.nip,
           ];
           return matchesStatus &&
               (normalizedQuery.isEmpty ||
@@ -1316,6 +1319,39 @@ class _LoansPageState extends State<_LoansPage> {
     final rejectedCount = _loans
         .where((loan) => loan.status == 'rejected')
         .length;
+    const historyStatuses = [
+      ('all', 'Semua'),
+      ('waiting', 'Menunggu'),
+      ('active', 'Dipinjam'),
+      ('returned', 'Dikembalikan'),
+      ('rejected', 'Ditolak'),
+    ];
+    final summaries = [
+      (
+        label: 'Menunggu',
+        value: waitingCount,
+        icon: Icons.hourglass_top_rounded,
+        color: Colors.orange,
+      ),
+      (
+        label: 'Dipinjam',
+        value: activeCount,
+        icon: Icons.swap_horiz_rounded,
+        color: _bluePrimary,
+      ),
+      (
+        label: 'Dikembalikan',
+        value: returnedCount,
+        icon: Icons.assignment_turned_in_rounded,
+        color: _emeraldAccent,
+      ),
+      (
+        label: 'Ditolak',
+        value: rejectedCount,
+        icon: Icons.block_rounded,
+        color: Theme.of(context).colorScheme.error,
+      ),
+    ];
 
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
@@ -1323,45 +1359,51 @@ class _LoansPageState extends State<_LoansPage> {
         _PageTitle(
           title: 'Status Peminjaman',
           subtitle: widget.administrator
-              ? 'Pantau pengajuan, pengembalian, dan riwayat transaksi seluruh mahasiswa.'
+              ? 'Pantau pengajuan, pengembalian, dan riwayat transaksi seluruh peminjam.'
               : 'Lihat pembaruan status dan riwayat peminjaman Anda.',
         ),
         if (_error != null)
           _StatusStrip(title: 'Peminjaman gagal dimuat', detail: _error!),
         if (_loans.isNotEmpty) ...[
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _loanHistorySummary(
-                context,
-                label: 'Menunggu',
-                value: waitingCount,
-                icon: Icons.hourglass_top_rounded,
-                color: Colors.orange,
-              ),
-              _loanHistorySummary(
-                context,
-                label: 'Dipinjam',
-                value: activeCount,
-                icon: Icons.swap_horiz_rounded,
-                color: _bluePrimary,
-              ),
-              _loanHistorySummary(
-                context,
-                label: 'Dikembalikan',
-                value: returnedCount,
-                icon: Icons.assignment_turned_in_rounded,
-                color: _emeraldAccent,
-              ),
-              _loanHistorySummary(
-                context,
-                label: 'Ditolak',
-                value: rejectedCount,
-                icon: Icons.block_rounded,
-                color: Theme.of(context).colorScheme.error,
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 560;
+              if (!compact) {
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final summary in summaries)
+                      _loanHistorySummary(
+                        context,
+                        label: summary.label,
+                        value: summary.value,
+                        icon: summary.icon,
+                        color: summary.color,
+                      ),
+                  ],
+                );
+              }
+              final itemWidth = (constraints.maxWidth - 8) / 2;
+              return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final summary in summaries)
+                    SizedBox(
+                      width: itemWidth,
+                      child: _loanHistorySummary(
+                        context,
+                        label: summary.label,
+                        value: summary.value,
+                        icon: summary.icon,
+                        color: summary.color,
+                        expanded: true,
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 12),
           TextField(
@@ -1370,7 +1412,9 @@ class _LoansPageState extends State<_LoansPage> {
             onChanged: (value) => setState(() => _historyQuery = value),
             decoration: InputDecoration(
               hintText: widget.administrator
-                  ? 'Cari barang, nama, atau NIM mahasiswa...'
+                  ? MediaQuery.sizeOf(context).width < 560
+                        ? 'Cari barang, nama, NIM/NIDN/NIP...'
+                        : 'Cari barang, nama, NIM, NIDN, atau NIP...'
                   : 'Cari nama atau kode barang...',
               prefixIcon: const Icon(Icons.search_rounded),
               suffixIcon: _historyQuery.isEmpty
@@ -1386,24 +1430,46 @@ class _LoansPageState extends State<_LoansPage> {
             ),
           ),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final entry in const [
-                ('all', 'Semua'),
-                ('waiting', 'Menunggu'),
-                ('active', 'Dipinjam'),
-                ('returned', 'Dikembalikan'),
-                ('rejected', 'Ditolak'),
-              ])
-                ChoiceChip(
-                  key: ValueKey('loan-history-filter-${entry.$1}'),
-                  label: Text(entry.$2),
-                  selected: _historyFilter == entry.$1,
-                  onSelected: (_) => setState(() => _historyFilter = entry.$1),
-                ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 560) {
+                return DropdownButtonFormField<String>(
+                  key: const ValueKey('loan-history-status-filter'),
+                  initialValue: _historyFilter,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Filter status',
+                    prefixIcon: Icon(Icons.filter_list_rounded),
+                  ),
+                  items: [
+                    for (final entry in historyStatuses)
+                      DropdownMenuItem(
+                        value: entry.$1,
+                        child: Text(entry.$2),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() => _historyFilter = value);
+                    }
+                  },
+                );
+              }
+              return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final entry in historyStatuses)
+                    ChoiceChip(
+                      key: ValueKey('loan-history-filter-${entry.$1}'),
+                      label: Text(entry.$2),
+                      selected: _historyFilter == entry.$1,
+                      onSelected: (_) =>
+                          setState(() => _historyFilter = entry.$1),
+                    ),
+                ],
+              );
+            },
           ),
           Padding(
             padding: const EdgeInsets.only(top: 6, bottom: 10),
@@ -2012,7 +2078,7 @@ class _LoanRecordCard extends StatelessWidget {
                         ],
                         const SizedBox(height: 2),
                         Text(
-                          'NIM ${loan.nim} · ${loan.prodi}',
+                          _loanBorrowerIdentity(loan),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -2082,7 +2148,7 @@ class _LoanRecordCard extends StatelessWidget {
               child: Text(
                 loan.status == 'pending'
                     ? 'Stok sementara diamankan sampai admin meninjau.'
-                    : 'Pinjaman mulai dihitung setelah mahasiswa memindai QR.',
+                    : 'Pinjaman mulai dihitung setelah Anda memindai QR.',
                 style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11),
               ),
             ),
@@ -2294,7 +2360,14 @@ Widget _loanDetailChip(
       children: [
         Icon(icon, size: 15, color: color),
         const SizedBox(width: 6),
-        Text(label, style: TextStyle(color: color, fontSize: 11, height: 1.2)),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: color, fontSize: 11, height: 1.2),
+          ),
+        ),
       ],
     ),
   );
@@ -2306,28 +2379,48 @@ Widget _loanHistorySummary(
   required int value,
   required IconData icon,
   required Color color,
+  bool expanded = false,
 }) {
   final colors = Theme.of(context).colorScheme;
   return Container(
-    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+    key: ValueKey('loan-summary-${label.toLowerCase()}'),
+    width: expanded ? double.infinity : null,
+    padding: EdgeInsets.symmetric(
+      horizontal: expanded ? 10 : 11,
+      vertical: expanded ? 12 : 9,
+    ),
     decoration: BoxDecoration(
       color: colors.surface,
       borderRadius: BorderRadius.circular(14),
       border: Border.all(color: color.withValues(alpha: .24)),
     ),
     child: Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
       children: [
         Icon(icon, size: 16, color: color),
         const SizedBox(width: 7),
-        Text(
-          '$label ',
-          style: TextStyle(
-            color: colors.onSurfaceVariant,
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
+        if (expanded)
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: colors.onSurfaceVariant,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          )
+        else
+          Text(
+            '$label ',
+            style: TextStyle(
+              color: colors.onSurfaceVariant,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-        ),
         Text(
           '$value',
           style: TextStyle(

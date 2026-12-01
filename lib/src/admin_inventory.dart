@@ -965,6 +965,23 @@ class _AdminInventoryPageState extends State<_AdminInventoryPage> {
       0,
       (total, item) => total + item.available,
     );
+    final summaries = [
+      _InventorySummary(
+        label: 'Jenis barang',
+        value: '${widget.items.length}',
+        icon: Icons.category_outlined,
+      ),
+      _InventorySummary(
+        label: 'Jumlah unit',
+        value: '$totalUnits',
+        icon: Icons.inventory_2_outlined,
+      ),
+      _InventorySummary(
+        label: 'Unit tersedia',
+        value: '$availableUnits',
+        icon: Icons.check_circle_outline_rounded,
+      ),
+    ];
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
@@ -989,26 +1006,29 @@ class _AdminInventoryPageState extends State<_AdminInventoryPage> {
           _StatusStrip(title: 'Inventaris gagal dimuat', detail: widget.error!),
         const SizedBox(height: 10),
         if (widget.items.isNotEmpty) ...[
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              _InventorySummary(
-                label: 'Jenis barang',
-                value: '${widget.items.length}',
-                icon: Icons.category_outlined,
-              ),
-              _InventorySummary(
-                label: 'Jumlah unit',
-                value: '$totalUnits',
-                icon: Icons.inventory_2_outlined,
-              ),
-              _InventorySummary(
-                label: 'Unit tersedia',
-                value: '$availableUnits',
-                icon: Icons.check_circle_outline_rounded,
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 560) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (var index = 0; index < summaries.length; index++) ...[
+                      Expanded(
+                        child: _InventorySummary(
+                          label: summaries[index].label,
+                          value: summaries[index].value,
+                          icon: summaries[index].icon,
+                          compact: true,
+                        ),
+                      ),
+                      if (index < summaries.length - 1)
+                        const SizedBox(width: 8),
+                    ],
+                  ],
+                );
+              }
+              return Wrap(spacing: 10, runSpacing: 10, children: summaries);
+            },
           ),
           const SizedBox(height: 16),
           TextField(
@@ -1031,73 +1051,80 @@ class _AdminInventoryPageState extends State<_AdminInventoryPage> {
             ),
           ),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 10,
-            runSpacing: 8,
-            children: [
-              SizedBox(
-                width: 220,
-                child: DropdownButtonFormField<String>(
-                  key: const ValueKey('admin-inventory-category-filter'),
-                  isExpanded: true,
-                  initialValue: _category,
-                  decoration: const InputDecoration(
-                    labelText: 'Kategori',
-                    prefixIcon: Icon(Icons.category_outlined),
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                  ),
-                  items: [
-                    const DropdownMenuItem(
-                      value: 'Semua kategori',
-                      child: Text('Semua kategori'),
-                    ),
-                    for (final category in categories)
-                      DropdownMenuItem(
-                        value: category,
-                        child: Text(
-                          category,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final filterWidth = constraints.maxWidth < 560
+                  ? constraints.maxWidth
+                  : 220.0;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  SizedBox(
+                    width: filterWidth,
+                    child: DropdownButtonFormField<String>(
+                      key: const ValueKey('admin-inventory-category-filter'),
+                      isExpanded: true,
+                      initialValue: _category,
+                      decoration: const InputDecoration(
+                        labelText: 'Kategori',
+                        prefixIcon: Icon(Icons.category_outlined),
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
                         ),
                       ),
-                  ],
-                  onChanged: (value) =>
-                      setState(() => _category = value ?? 'Semua kategori'),
-                ),
-              ),
-              SizedBox(
-                width: 220,
-                child: DropdownButtonFormField<String>(
-                  key: const ValueKey('admin-inventory-condition-filter'),
-                  isExpanded: true,
-                  initialValue: _condition,
-                  decoration: const InputDecoration(
-                    labelText: 'Kondisi',
-                    prefixIcon: Icon(Icons.health_and_safety_outlined),
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
+                      items: [
+                        const DropdownMenuItem(
+                          value: 'Semua kategori',
+                          child: Text('Semua kategori'),
+                        ),
+                        for (final category in categories)
+                          DropdownMenuItem(
+                            value: category,
+                            child: Text(
+                              category,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (value) =>
+                          setState(() => _category = value ?? 'Semua kategori'),
                     ),
                   ),
-                  items: [
-                    const DropdownMenuItem(
-                      value: 'Semua kondisi',
-                      child: Text('Semua kondisi'),
-                    ),
-                    for (final status in inventoryConditionStatuses)
-                      DropdownMenuItem(
-                        value: status,
-                        child: Text(inventoryConditionLabel(status)),
+                  SizedBox(
+                    width: filterWidth,
+                    child: DropdownButtonFormField<String>(
+                      key: const ValueKey('admin-inventory-condition-filter'),
+                      isExpanded: true,
+                      initialValue: _condition,
+                      decoration: const InputDecoration(
+                        labelText: 'Kondisi',
+                        prefixIcon: Icon(Icons.health_and_safety_outlined),
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
                       ),
-                  ],
-                  onChanged: (value) =>
-                      setState(() => _condition = value ?? 'Semua kondisi'),
-                ),
-              ),
-            ],
+                      items: [
+                        const DropdownMenuItem(
+                          value: 'Semua kondisi',
+                          child: Text('Semua kondisi'),
+                        ),
+                        for (final status in inventoryConditionStatuses)
+                          DropdownMenuItem(
+                            value: status,
+                            child: Text(inventoryConditionLabel(status)),
+                          ),
+                      ],
+                      onChanged: (value) =>
+                          setState(() => _condition = value ?? 'Semua kondisi'),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 16),
         ],
@@ -1141,37 +1168,72 @@ class _InventorySummary extends StatelessWidget {
     required this.label,
     required this.value,
     required this.icon,
+    this.compact = false,
   });
 
   final String label;
   final String value;
   final IconData icon;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      key: ValueKey('admin-inventory-summary-$label'),
+      constraints: BoxConstraints(minHeight: compact ? 76 : 0),
+      padding: EdgeInsets.all(compact ? 10 : 11),
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: colors.outlineVariant.withValues(alpha: .6)),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 18, color: colors.primary),
-          const SizedBox(width: 8),
-          Text(
-            '$value $label',
-            style: TextStyle(
-              color: colors.onSurface,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
+      child: compact
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(icon, size: 17, color: colors.primary),
+                    const SizedBox(width: 6),
+                    Text(
+                      value,
+                      style: TextStyle(
+                        color: colors.onSurface,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 18, color: colors.primary),
+                const SizedBox(width: 8),
+                Text(
+                  '$value $label',
+                  style: TextStyle(
+                    color: colors.onSurface,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
-      ),
     );
   }
 }

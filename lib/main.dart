@@ -12,12 +12,14 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mix/mix.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'backend/supabase_backend.dart';
+import 'notifications/loan_local_notifications.dart';
 
 part 'src/support.dart';
 part 'src/app_shell.dart';
@@ -29,10 +31,10 @@ part 'src/student_loans.dart';
 part 'src/accounts.dart';
 part 'src/profile.dart';
 
-const _appVersion = '1.0.5';
-
 bool get usesLaravelApiForCurrentPlatform =>
-    kIsWeb || defaultTargetPlatform != TargetPlatform.android;
+    kIsWeb ||
+    (defaultTargetPlatform != TargetPlatform.android &&
+        defaultTargetPlatform != TargetPlatform.windows);
 
 AccountBackend createDefaultAccountBackend({SupabaseClient? supabaseClient}) {
   if (!usesLaravelApiForCurrentPlatform) {
@@ -57,9 +59,9 @@ Future<void> main() async {
       : null;
   if (usesLaravelApiForCurrentPlatform && laravelApiBaseUrl.isEmpty) {
     startupError =
-        'URL Laravel API desktop belum tersedia. Jalankan aplikasi '
+        'URL Laravel API untuk platform ini belum tersedia. Jalankan aplikasi '
         'dengan --dart-define=LARAVEL_API_URL=https://alamat-api-anda/api/v1. '
-        'Aplikasi Android menggunakan Supabase secara langsung.';
+        'Android dan Windows menggunakan Supabase secara langsung.';
   } else if (apiConfigurationError != null) {
     startupError = apiConfigurationError;
   } else if (supabaseUrl.isEmpty || supabasePublishableKey.isEmpty) {
