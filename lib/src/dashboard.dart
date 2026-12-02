@@ -1331,11 +1331,7 @@ class _DashboardHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 4),
-        _NotificationBell(
-          account: account,
-          backend: backend,
-          onOpenLoans: onOpenLoans,
-        ),
+        _NotificationBell(account: account, backend: backend),
         const SizedBox(width: 4),
         IconButton(
           tooltip: 'Keluar Portal',
@@ -1495,15 +1491,10 @@ class _DashboardHeader extends StatelessWidget {
 }
 
 class _NotificationBell extends StatefulWidget {
-  const _NotificationBell({
-    required this.account,
-    required this.backend,
-    required this.onOpenLoans,
-  });
+  const _NotificationBell({required this.account, required this.backend});
 
   final LocalAccount account;
   final AccountBackend backend;
-  final VoidCallback onOpenLoans;
 
   @override
   State<_NotificationBell> createState() => _NotificationBellState();
@@ -1513,10 +1504,14 @@ class _NotificationBellState extends State<_NotificationBell> {
   StreamSubscription<List<LoanRecord>>? _subscription;
   Timer? _timer;
   List<LoanRecord> _loans = [];
+  final Map<String, _StoredNotification> _notificationEntries = {};
   String? _error;
   bool _receivedInitialLoans = false;
+  bool _notificationStateReady = false;
   bool _localNotificationsReady = false;
+  StateSetter? _notificationDialogSetState;
   Future<void> _notificationSyncQueue = Future<void>.value();
+  Future<void> _notificationStorageQueue = Future<void>.value();
   final Set<String> _knownLoanIds = {};
   final Map<String, String> _knownLoanStatuses = {};
   final Set<String> _seenDueSoonIds = {};
@@ -1526,67 +1521,172 @@ class _NotificationBellState extends State<_NotificationBell> {
   void initState() {
     super.initState();
     unawaited(_prepareLocalNotifications());
-    _subscription = widget.backend
-        .watchLoans(widget.account)
-        .listen(
-          (loans) {
-            if (mounted) {
-              final isInitialUpdate = !_receivedInitialLoans;
-              final newTodayLoans = loans
-                  .where(
-                    (loan) =>
-                        !_knownLoanIds.contains(loan.id) &&
-                        _isToday(loan.createdAt) &&
-                        loan.status != 'rejected',
-                  )
-                  .toList();
-              final updatedLoans = loans.where((loan) {
-                final previousStatus = _knownLoanStatuses[loan.id];
-                return previousStatus != null && previousStatus != loan.status;
-              }).toList();
-              _knownLoanIds.addAll(loans.map((loan) => loan.id));
-              _knownLoanStatuses.addEntries(
-                loans.map((loan) => MapEntry(loan.id, loan.status)),
-              );
-              if (isInitialUpdate) {
-                _receivedInitialLoans = true;
-                _seenDueSoonIds.addAll(
-                  _dueSoonFor(loans).map((loan) => loan.id),
-                );
-                _seenOverdueIds.addAll(
-                  _overdueFor(loans).map((loan) => loan.id),
-                );
-              } else if ((newTodayLoans.isNotEmpty ||
-                      updatedLoans.isNotEmpty) &&
-                  _notificationsEnabled) {
-                _playNotificationSound();
-              }
-              setState(() {
-                _loans = loans;
-                _error = null;
-              });
-              _queueLocalNotificationSync(loans);
-              if (!isInitialUpdate && _notificationsEnabled) {
-                final activityLoans = {
-                  for (final loan in newTodayLoans) loan.id: loan,
-                  for (final loan in updatedLoans) loan.id: loan,
-                }.values;
-                for (final loan in activityLoans) {
-                  unawaited(_showLocalLoanUpdate(loan));
-                }
-              }
-            }
-          },
-          onError: (Object error) {
-            if (mounted) setState(() => _error = _authError(error));
-          },
-        );
+    unawaited(_loadNotificationStateAndWatchLoans());
     _timer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) {
         _checkDeadlineSounds();
         setState(() {});
       }
     });
+  }
+
+  String get _notificationStorageKey =>
+      'sipinjam.notification-history.${widget.account.role}.${widget.account.uid}';
+
+  Future<void> _loadNotificationStateAndWatchLoans() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final stored = preferences.getString(_notificationStorageKey);
+      if (stored != null) {
+        final decoded = jsonDecode(stored);
+        if (decoded is List) {
+          for (final value in decoded) {
+            if (value is Map) {
+              final entry = _StoredNotification.fromJson(
+                Map<String, dynamic>.from(value),
+              );
+              _notificationEntries[entry.key] = entry;
+            }
+          }
+        }
+      }
+    } catch (error, stackTrace) {
+      debugPrint('Riwayat notifikasi gagal dimuat: $error\n$stackTrace');
+    }
+    if (!mounted) return;
+    setState(() => _notificationStateReady = true);
+    _subscription = widget.backend
+        .watchLoans(widget.account)
+        .listen(_receiveLoans, onError: _handleLoanStreamError);
+  }
+
+  void _handleLoanStreamError(Object error) {
+    if (mounted) setState(() => _error = _authError(error));
+  }
+
+  void _receiveLoans(List<LoanRecord> loans) {
+    if (!mounted) return;
+    final isInitialUpdate = !_receivedInitialLoans;
+    final newTodayLoans = loans
+        .where(
+          (loan) =>
+              !_knownLoanIds.contains(loan.id) &&
+              _isToday(loan.createdAt) &&
+              loan.status != 'rejected',
+        )
+        .toList();
+    final updatedLoans = loans.where((loan) {
+      final previousStatus = _knownLoanStatuses[loan.id];
+      return previousStatus != null && previousStatus != loan.status;
+    }).toList();
+    _knownLoanIds.addAll(loans.map((loan) => loan.id));
+    _knownLoanStatuses.addEntries(
+      loans.map((loan) => MapEntry(loan.id, loan.status)),
+    );
+
+    var entriesChanged = false;
+    for (final loan in loans) {
+      final key = _notificationKey(loan);
+      final previous = _notificationEntries[key];
+      if (previous == null) {
+        final completed =
+            loan.status == 'returned' || loan.status == 'rejected';
+        final hasPriorStatus = _notificationEntries.values.any(
+          (entry) => entry.loan.id == loan.id,
+        );
+        final existingCompletion =
+            isInitialUpdate && completed && !hasPriorStatus;
+        final isAdminCompletion =
+            widget.account.role == 'admin' && completed && !existingCompletion;
+        final read =
+            loan.status == 'active' || existingCompletion || isAdminCompletion;
+        _notificationEntries[key] = _StoredNotification(
+          key: key,
+          loan: loan,
+          timestamp: _statusTimestamp(loan, initial: isInitialUpdate),
+          read: read,
+        );
+        entriesChanged = true;
+      } else if (previous.loan.status != loan.status ||
+          previous.loan.borrowerName != loan.borrowerName ||
+          previous.loan.itemName != loan.itemName) {
+        _notificationEntries[key] = previous.copyWith(loan: loan);
+        entriesChanged = true;
+      }
+    }
+
+    if (isInitialUpdate) {
+      _receivedInitialLoans = true;
+      _seenDueSoonIds.addAll(_dueSoonFor(loans).map((loan) => loan.id));
+      _seenOverdueIds.addAll(_overdueFor(loans).map((loan) => loan.id));
+    } else if ((newTodayLoans.isNotEmpty || updatedLoans.isNotEmpty) &&
+        _notificationsEnabled) {
+      _playNotificationSound();
+    }
+    setState(() {
+      _loans = loans;
+      _error = null;
+    });
+    _notificationDialogSetState?.call(() {});
+    if (entriesChanged) _queueNotificationStorageSave();
+    _queueLocalNotificationSync(loans);
+    if (!isInitialUpdate && _notificationsEnabled) {
+      final activityLoans = {
+        for (final loan in newTodayLoans) loan.id: loan,
+        for (final loan in updatedLoans) loan.id: loan,
+      }.values;
+      for (final loan in activityLoans) {
+        unawaited(_showLocalLoanUpdate(loan));
+      }
+    }
+  }
+
+  String _notificationKey(LoanRecord loan) => '${loan.id}:${loan.status}';
+
+  DateTime _statusTimestamp(LoanRecord loan, {required bool initial}) {
+    if (loan.status == 'returned' && loan.returnedAt != null) {
+      return loan.returnedAt!;
+    }
+    if (loan.status == 'active' && loan.startedAt != null) {
+      return loan.startedAt!;
+    }
+    return initial ? loan.createdAt ?? DateTime.now() : DateTime.now();
+  }
+
+  void _queueNotificationStorageSave() {
+    final snapshot = jsonEncode(
+      _notificationEntries.values.map((entry) => entry.toJson()).toList(),
+    );
+    _notificationStorageQueue = _notificationStorageQueue
+        .then((_) async {
+          final preferences = await SharedPreferences.getInstance();
+          await preferences.setString(_notificationStorageKey, snapshot);
+        })
+        .catchError((Object error, StackTrace stackTrace) {
+          debugPrint('Riwayat notifikasi gagal disimpan: $error\n$stackTrace');
+        });
+  }
+
+  void _markNotificationsRead(Iterable<String> keys) {
+    var changed = false;
+    for (final key in keys) {
+      final entry = _notificationEntries[key];
+      if (entry != null && !entry.read) {
+        _notificationEntries[key] = entry.copyWith(read: true);
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    if (mounted) setState(() {});
+    _queueNotificationStorageSave();
+  }
+
+  void _dismissNotification(String key) {
+    final entry = _notificationEntries[key];
+    if (entry == null || entry.loan.status == 'active') return;
+    _notificationEntries[key] = entry.copyWith(read: true, dismissed: true);
+    if (mounted) setState(() {});
+    _queueNotificationStorageSave();
   }
 
   Future<void> _prepareLocalNotifications() async {
@@ -1727,39 +1827,53 @@ class _NotificationBellState extends State<_NotificationBell> {
         .toList();
   }
 
-  List<LoanRecord> get _notificationLoans {
-    final now = DateTime.now().toUtc();
-    final historyCutoff = now.subtract(const Duration(days: 14));
-    final relevant =
-        _loans.where((loan) {
-          switch (loan.status) {
-            case 'pending':
-            case 'approved':
-              return true;
-            case 'active':
-              final dueAt = loan.dueAt?.toUtc();
-              return dueAt != null &&
-                  dueAt.difference(now) <= const Duration(minutes: 30);
-            case 'returned':
-            case 'rejected':
-              final activityAt = (loan.returnedAt ?? loan.createdAt)?.toUtc();
-              return activityAt != null && !activityAt.isBefore(historyCutoff);
-            default:
-              return false;
-          }
-        }).toList()..sort(
-          (a, b) =>
-              _notificationTimestampFor(b)
-                  .compareTo(_notificationTimestampFor(a)),
-        );
-    return relevant.take(12).toList();
+  List<_StoredNotification> get _unreadNotifications =>
+      _notificationEntries.values
+          .where(
+            (entry) =>
+                !entry.read &&
+                !entry.dismissed &&
+                entry.loan.status != 'active',
+          )
+          .toList()
+        ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+
+  List<_StoredNotification> get _historyNotifications =>
+      _notificationEntries.values
+          .where(
+            (entry) =>
+                entry.read && !entry.dismissed && entry.loan.status != 'active',
+          )
+          .toList()
+        ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+
+  List<_StoredNotification> _visibleNotifications(Set<String> viewedKeys) {
+    final entries = <String, _StoredNotification>{};
+    for (final loan in _loans.where((loan) => loan.status == 'active')) {
+      final key = _notificationKey(loan);
+      entries[key] =
+          _notificationEntries[key] ??
+          _StoredNotification(
+            key: key,
+            loan: loan,
+            timestamp: _statusTimestamp(loan, initial: true),
+            read: true,
+          );
+    }
+    for (final entry in _notificationEntries.values) {
+      if (entry.dismissed || entry.loan.status == 'active') continue;
+      if (!entry.read || viewedKeys.contains(entry.key)) {
+        entries[entry.key] = entry;
+      }
+    }
+    final visible = entries.values.toList()
+      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    return visible;
   }
 
-  DateTime _notificationTimestampFor(LoanRecord loan) =>
-      loan.returnedAt ??
-      (loan.status == 'active' ? loan.dueAt : null) ??
-      loan.createdAt ??
-      DateTime.fromMillisecondsSinceEpoch(0);
+  int get _notificationCount =>
+      _loans.where((loan) => loan.status == 'active').length +
+      _unreadNotifications.length;
 
   bool get _notificationsEnabled =>
       _DisplaySettingsScope.of(context).notificationsEnabled;
@@ -1796,260 +1910,312 @@ class _NotificationBellState extends State<_NotificationBell> {
 
   Future<void> _openNotifications() async {
     final settings = _DisplaySettingsScope.of(context);
+    final viewedKeys = _unreadNotifications.map((entry) => entry.key).toSet();
+    _markNotificationsRead(viewedKeys);
+    var showHistory = false;
     await showDialog<void>(
       context: context,
       builder: (dialogContext) {
-        final colors = Theme.of(dialogContext).colorScheme;
-        final pendingCount = _loans
-            .where(
-              (loan) => loan.status == 'pending' || loan.status == 'approved',
-            )
-            .length;
-        final dueCount = _dueSoon.length;
-        final returnedCount = _loans
-            .where((loan) => loan.status == 'returned')
-            .length;
-        return Dialog(
-          insetPadding: const EdgeInsets.all(16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(26),
-          ),
-          child: SizedBox(
-            width: 560,
-            height: MediaQuery.sizeOf(dialogContext).height * .84,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
-              child: Column(
-                children: [
-                  Row(
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            _notificationDialogSetState = setDialogState;
+            final colors = Theme.of(dialogContext).colorScheme;
+            final pendingCount = _loans
+                .where(
+                  (loan) =>
+                      loan.status == 'pending' || loan.status == 'approved',
+                )
+                .length;
+            final dueCount = _dueSoon.length;
+            final returnedCount = _loans
+                .where((loan) => loan.status == 'returned')
+                .length;
+            final entries = showHistory
+                ? _historyNotifications
+                : _visibleNotifications(viewedKeys);
+            return Dialog(
+              insetPadding: const EdgeInsets.all(16),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(26),
+              ),
+              child: SizedBox(
+                width: 560,
+                height: MediaQuery.sizeOf(dialogContext).height * .84,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+                  child: Column(
                     children: [
-                      CircleAvatar(
-                        backgroundColor: colors.primaryContainer,
-                        child: Icon(
-                          Icons.notifications_active_rounded,
-                          color: colors.primary,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              widget.account.role == 'admin'
-                                  ? 'Notifikasi Administrator'
-                                  : 'Notifikasi Peminjaman',
-                              style: TextStyle(
-                                color: colors.onSurface,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 17,
-                              ),
+                      Row(
+                        children: [
+                          CircleAvatar(
+                            backgroundColor: colors.primaryContainer,
+                            child: Icon(
+                              showHistory
+                                  ? Icons.history_rounded
+                                  : Icons.notifications_active_rounded,
+                              color: colors.primary,
                             ),
-                            const SizedBox(height: 3),
-                            Text(
-                              'Status transaksi tersinkron dengan riwayat pinjaman.',
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  showHistory
+                                      ? 'Riwayat Notifikasi'
+                                      : widget.account.role == 'admin'
+                                      ? 'Notifikasi Administrator'
+                                      : 'Notifikasi Peminjaman',
+                                  style: TextStyle(
+                                    color: colors.onSurface,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 17,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  showHistory
+                                      ? 'Notifikasi terbaru tampil paling atas.'
+                                      : 'Pinjaman aktif tetap tampil sampai dikembalikan.',
+                                  style: TextStyle(
+                                    color: colors.onSurfaceVariant,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            key: const ValueKey('notification-close'),
+                            tooltip: 'Tutup notifikasi',
+                            onPressed: () => Navigator.pop(dialogContext),
+                            icon: const Icon(Icons.close_rounded),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _notificationSummaryChip(
+                            context: dialogContext,
+                            label: 'Menunggu',
+                            count: pendingCount,
+                            color: Colors.orange,
+                          ),
+                          _notificationSummaryChip(
+                            context: dialogContext,
+                            label: 'Tenggat',
+                            count: dueCount,
+                            color: dueCount > 0 ? colors.error : colors.primary,
+                          ),
+                          _notificationSummaryChip(
+                            context: dialogContext,
+                            label: 'Selesai',
+                            count: returnedCount,
+                            color: _emeraldAccent,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      SwitchListTile.adaptive(
+                        key: const ValueKey('notification-setting-switch'),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                        ),
+                        title: const Text('Notifikasi ponsel'),
+                        subtitle: const Text(
+                          'Tampilkan pembaruan status dan pengingat sebelum, '
+                          'saat, serta setelah batas pengembalian.',
+                        ),
+                        value: settings.notificationsEnabled,
+                        onChanged: _setExternalNotificationsEnabled,
+                      ),
+                      const Divider(height: 16),
+                      Expanded(
+                        child: _error != null
+                            ? Center(
+                                child: _StatusStrip(
+                                  title: 'Notifikasi gagal dimuat',
+                                  detail: _error!,
+                                ),
+                              )
+                            : !_notificationStateReady
+                            ? const Center(child: CircularProgressIndicator())
+                            : entries.isEmpty
+                            ? Center(
+                                child: _StatusStrip(
+                                  title: showHistory
+                                      ? 'Riwayat masih kosong'
+                                      : 'Belum ada notifikasi baru',
+                                  detail: showHistory
+                                      ? 'Notifikasi yang sudah dilihat akan tersimpan di sini.'
+                                      : 'Pinjaman aktif dan pembaruan status baru akan muncul di sini.',
+                                ),
+                              )
+                            : ListView.separated(
+                                key: ValueKey(
+                                  showHistory
+                                      ? 'notification-history-list'
+                                      : 'notification-list',
+                                ),
+                                itemCount: entries.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 8),
+                                itemBuilder: (context, index) {
+                                  final entry = entries[index];
+                                  return _notificationEntryTile(
+                                    entry: entry,
+                                    colors: colors,
+                                    onRead: () {
+                                      viewedKeys.add(entry.key);
+                                      _markNotificationsRead([entry.key]);
+                                      setDialogState(() {});
+                                    },
+                                    onDismissed: () {
+                                      _dismissNotification(entry.key);
+                                      setDialogState(() {});
+                                    },
+                                  );
+                                },
+                              ),
+                      ),
+                      const Divider(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              showHistory
+                                  ? 'Geser riwayat ke kiri atau kanan untuk menghapusnya.'
+                                  : 'Pembaruan yang dilihat tersimpan di riwayat.',
                               style: TextStyle(
                                 color: colors.onSurfaceVariant,
-                                fontSize: 11,
+                                fontSize: 10,
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        key: const ValueKey('notification-close'),
-                        tooltip: 'Tutup notifikasi',
-                        onPressed: () => Navigator.pop(dialogContext),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _notificationSummaryChip(
-                        context: dialogContext,
-                        label: 'Menunggu',
-                        count: pendingCount,
-                        color: Colors.orange,
-                      ),
-                      _notificationSummaryChip(
-                        context: dialogContext,
-                        label: 'Tenggat',
-                        count: dueCount,
-                        color: dueCount > 0 ? colors.error : colors.primary,
-                      ),
-                      _notificationSummaryChip(
-                        context: dialogContext,
-                        label: 'Selesai',
-                        count: returnedCount,
-                        color: _emeraldAccent,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  SwitchListTile.adaptive(
-                    key: const ValueKey('notification-setting-switch'),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                    title: const Text('Notifikasi ponsel'),
-                    subtitle: const Text(
-                      'Tampilkan pembaruan status dan pengingat sebelum, saat, '
-                      'serta setelah batas pengembalian.',
-                    ),
-                    value: settings.notificationsEnabled,
-                    onChanged: _setExternalNotificationsEnabled,
-                  ),
-                  const Divider(height: 16),
-                  Expanded(
-                    child: _error != null
-                        ? Center(
-                            child: _StatusStrip(
-                              title: 'Notifikasi gagal dimuat',
-                              detail: _error!,
-                            ),
-                          )
-                        : !settings.notificationsEnabled
-                        ? const Center(
-                            child: _StatusStrip(
-                              title: 'Pengingat dinonaktifkan',
-                              detail: 'Aktifkan pengingat untuk melihat aktivitas status terbaru.',
-                            ),
-                          )
-                        : _notificationLoans.isEmpty
-                        ? const Center(
-                            child: _StatusStrip(
-                              title: 'Belum ada notifikasi',
-                              detail: 'Pengajuan, pengembalian, atau tenggat akan muncul di sini.',
-                            ),
-                          )
-                        : ListView.separated(
-                            key: const ValueKey('notification-list'),
-                            itemCount: _notificationLoans.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 8),
-                            itemBuilder: (context, index) {
-                              final loan = _notificationLoans[index];
-                              final color = _notificationColor(loan, colors);
-                              final timestamp =
-                                  loan.returnedAt ??
-                                  (loan.status == 'active'
-                                      ? loan.dueAt
-                                      : loan.createdAt);
-                              final subtitle = widget.account.role == 'admin'
-                                  ? '${loan.borrowerName} · ${_loanBorrowerIdentity(loan)}\n'
-                                        '${_notificationMessage(loan)}'
-                                  : _notificationMessage(loan);
-                              return Container(
-                                decoration: BoxDecoration(
-                                  color: colors.surfaceContainerLow,
-                                  borderRadius: BorderRadius.circular(17),
-                                  border: Border.all(
-                                    color: color.withValues(alpha: .2),
-                                  ),
-                                ),
-                                child: Material(
-                                  color: colors.surfaceContainerLow,
-                                  borderRadius: BorderRadius.circular(17),
-                                  child: ListTile(
-                                    key: ValueKey(
-                                      'notification-loan-${loan.id}',
-                                    ),
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 3,
-                                    ),
-                                    leading: CircleAvatar(
-                                      backgroundColor: color.withValues(
-                                        alpha: .12,
-                                      ),
-                                      child: Icon(
-                                        _notificationIcon(loan),
-                                        color: color,
-                                        size: 19,
-                                      ),
-                                    ),
-                                    title: Text(
-                                      loan.itemName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                    subtitle: Text(
-                                      '$subtitle\n${timestamp == null ? 'Waktu tidak tersedia' : _formatLoanDate(timestamp)}',
-                                      maxLines: 3,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        height: 1.35,
-                                      ),
-                                    ),
-                                    isThreeLine: true,
-                                    trailing: ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        maxWidth: 96,
-                                      ),
-                                      child: Text(
-                                        _notificationStatusLabel(loan),
-                                        maxLines: 2,
-                                        textAlign: TextAlign.end,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: color,
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                    ),
-                                    onTap: () {
-                                      Navigator.pop(dialogContext);
-                                      widget.onOpenLoans();
-                                    },
-                                  ),
-                                ),
-                              );
-                            },
                           ),
-                  ),
-                  const Divider(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          widget.account.role == 'admin'
-                              ? 'Pengajuan menunggu, tenggat dekat, dan aktivitas 14 hari terakhir.'
-                              : 'Pembaruan status transaksi dan pengingat tenggat Anda.',
-                          style: TextStyle(
-                            color: colors.onSurfaceVariant,
-                            fontSize: 10,
+                          const SizedBox(width: 8),
+                          FilledButton.tonalIcon(
+                            key: const ValueKey('notification-open-history'),
+                            onPressed: () => setDialogState(
+                              () => showHistory = !showHistory,
+                            ),
+                            icon: Icon(
+                              showHistory
+                                  ? Icons.notifications_active_rounded
+                                  : Icons.history_rounded,
+                              size: 18,
+                            ),
+                            label: Text(showHistory ? 'Notifikasi' : 'Riwayat'),
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton.tonalIcon(
-                        key: const ValueKey('notification-open-history'),
-                        onPressed: () {
-                          Navigator.pop(dialogContext);
-                          widget.onOpenLoans();
-                        },
-                        icon: const Icon(Icons.history_rounded, size: 18),
-                        label: const Text('Riwayat'),
+                        ],
                       ),
                     ],
                   ),
-                ],
+                ),
               ),
-            ),
-          ),
+            );
+          },
         );
       },
     );
+    _notificationDialogSetState = null;
   }
 
+  Widget _notificationEntryTile({
+    required _StoredNotification entry,
+    required ColorScheme colors,
+    required VoidCallback onRead,
+    required VoidCallback onDismissed,
+  }) {
+    final loan = entry.loan;
+    final color = _notificationColor(loan, colors);
+    final subtitle = widget.account.role == 'admin'
+        ? '${loan.borrowerName} · ${_loanBorrowerIdentity(loan)}\n'
+              '${_notificationMessage(loan)}'
+        : _notificationMessage(loan);
+    final content = Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: color.withValues(alpha: .2)),
+      ),
+      child: Material(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(17),
+        child: ListTile(
+          key: ValueKey('notification-loan-${loan.id}-${loan.status}'),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 3,
+          ),
+          leading: CircleAvatar(
+            backgroundColor: color.withValues(alpha: .12),
+            child: Icon(_notificationIcon(loan), color: color, size: 19),
+          ),
+          title: Text(
+            loan.itemName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+          ),
+          subtitle: Text(
+            '$subtitle\n${_formatLoanDate(entry.timestamp)}',
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, height: 1.35),
+          ),
+          isThreeLine: true,
+          trailing: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 96),
+            child: Text(
+              _notificationStatusLabel(loan),
+              maxLines: 2,
+              textAlign: TextAlign.end,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          onTap: onRead,
+        ),
+      ),
+    );
+    return Dismissible(
+      key: ValueKey('notification-entry-${entry.key}'),
+      direction: loan.status == 'active'
+          ? DismissDirection.none
+          : DismissDirection.horizontal,
+      background: _notificationDismissBackground(
+        color: colors.error,
+        alignment: Alignment.centerLeft,
+      ),
+      secondaryBackground: _notificationDismissBackground(
+        color: colors.error,
+        alignment: Alignment.centerRight,
+      ),
+      onDismissed: (_) => onDismissed(),
+      child: content,
+    );
+  }
+
+  Widget _notificationDismissBackground({
+    required Color color,
+    required Alignment alignment,
+  }) => Container(
+    alignment: alignment,
+    padding: const EdgeInsets.symmetric(horizontal: 18),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .12),
+      borderRadius: BorderRadius.circular(17),
+    ),
+    child: Icon(Icons.delete_outline_rounded, color: color),
+  );
   String _notificationStatusLabel(LoanRecord loan) => switch (loan.status) {
     'pending' => 'Menunggu',
     'approved' => 'Disetujui',
@@ -2094,7 +2260,7 @@ class _NotificationBellState extends State<_NotificationBell> {
     'active' =>
       _overdueFor([loan]).isNotEmpty
           ? 'Pengembalian melewati batas waktu.'
-          : 'Tenggat pengembalian mendekat.',
+          : 'Barang masih dipinjam dan belum dikembalikan.',
     'returned' =>
       loan.returnedConditionStatus == null
           ? 'Pengembalian telah dicatat.'
@@ -2105,25 +2271,15 @@ class _NotificationBellState extends State<_NotificationBell> {
 
   @override
   Widget build(BuildContext context) {
-    final settings = _DisplaySettingsScope.of(context);
-    final alerts = settings.notificationsEnabled
-        ? _notificationLoans.length
-        : 0;
+    final alerts = _notificationCount;
     return IconButton(
       key: const ValueKey('notification-bell'),
-      tooltip: settings.notificationsEnabled
-          ? 'Notifikasi ($alerts)'
-          : 'Notifikasi nonaktif',
+      tooltip: alerts > 0 ? 'Notifikasi ($alerts)' : 'Notifikasi',
       onPressed: _openNotifications,
       icon: Stack(
         clipBehavior: Clip.none,
         children: [
-          Icon(
-            settings.notificationsEnabled
-                ? Icons.notifications_active_outlined
-                : Icons.notifications_off_outlined,
-            size: 20,
-          ),
+          const Icon(Icons.notifications_active_outlined, size: 20),
           if (alerts > 0)
             Positioned(
               right: -7,
@@ -2152,6 +2308,81 @@ class _NotificationBellState extends State<_NotificationBell> {
         foregroundColor: Theme.of(context).colorScheme.onSurface,
         backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
       ),
+    );
+  }
+}
+
+class _StoredNotification {
+  const _StoredNotification({
+    required this.key,
+    required this.loan,
+    required this.timestamp,
+    required this.read,
+    this.dismissed = false,
+  });
+
+  final String key;
+  final LoanRecord loan;
+  final DateTime timestamp;
+  final bool read;
+  final bool dismissed;
+
+  _StoredNotification copyWith({
+    LoanRecord? loan,
+    bool? read,
+    bool? dismissed,
+  }) => _StoredNotification(
+    key: key,
+    loan: loan ?? this.loan,
+    timestamp: timestamp,
+    read: read ?? this.read,
+    dismissed: dismissed ?? this.dismissed,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'key': key,
+    'timestamp': timestamp.toIso8601String(),
+    'read': read,
+    'dismissed': dismissed,
+    'loan': {
+      'id': loan.id,
+      'user_id': loan.uid,
+      'item_id': loan.itemId,
+      'item_name': loan.itemName,
+      'item_code': loan.itemCode,
+      'borrower_name': loan.borrowerName,
+      'borrower_role': loan.borrowerRole,
+      'nim': loan.nim,
+      'prodi': loan.prodi,
+      'nidn': loan.nidn,
+      'nip': loan.nip,
+      'started_at': loan.startedAt?.toIso8601String(),
+      'due_at': loan.dueAt?.toIso8601String(),
+      'created_at': loan.createdAt?.toIso8601String(),
+      'returned_at': loan.returnedAt?.toIso8601String(),
+      'requested_use_date': loan.requestedUseDate?.toIso8601String(),
+      'requested_return_date': loan.requestedReturnDate?.toIso8601String(),
+      'returned_condition_status': loan.returnedConditionStatus,
+      'return_inspection_note': loan.returnInspectionNote,
+      'status': loan.status,
+      'note': loan.note,
+    },
+  };
+
+  factory _StoredNotification.fromJson(Map<String, dynamic> json) {
+    final loanData = Map<String, dynamic>.from(json['loan'] as Map);
+    final loan = LoanRecord.fromDocument(loanData);
+    return _StoredNotification(
+      key: json['key'] as String? ?? '${loan.id}:${loan.status}',
+      loan: loan,
+      timestamp:
+          DateTime.tryParse(json['timestamp'] as String? ?? '') ??
+          loan.returnedAt ??
+          loan.startedAt ??
+          loan.createdAt ??
+          DateTime.fromMillisecondsSinceEpoch(0),
+      read: json['read'] as bool? ?? true,
+      dismissed: json['dismissed'] as bool? ?? false,
     );
   }
 }
@@ -2880,6 +3111,36 @@ class _HeroBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width < 520;
+    final exploreButton = ElevatedButton.icon(
+      onPressed: onExplore,
+      icon: Icon(
+        administrator ? Icons.swap_horiz_rounded : Icons.search_rounded,
+        size: 18,
+      ),
+      label: Text(administrator ? 'Lihat Peminjaman' : 'Jelajahi Barang'),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: _bluePrimary,
+        foregroundColor: Colors.white,
+        minimumSize: Size(0, compact ? 50 : 44),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    );
+    final manageButton = OutlinedButton.icon(
+      onPressed: onManage,
+      icon: Icon(
+        administrator ? Icons.inventory_2_outlined : Icons.swap_horiz_rounded,
+        size: 18,
+      ),
+      label: Text(administrator ? 'Kelola Inventaris' : 'Pinjaman Saya'),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: Colors.white,
+        side: const BorderSide(color: Colors.white38),
+        minimumSize: Size(0, compact ? 50 : 44),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    );
     return Box(
       style: BoxStyler()
           .padding(.all(compact ? 20 : 30))
@@ -2916,15 +3177,29 @@ class _HeroBanner extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          _MarqueeText(
-            key: const ValueKey('dashboard-welcome-greeting'),
-            text: 'Halo, $displayName! Selamat Datang.',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: compact ? 22 : 26,
-              fontWeight: FontWeight.w900,
+          if (compact)
+            Text(
+              'Halo, $displayName! Selamat Datang.',
+              key: const ValueKey('dashboard-welcome-greeting'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 22,
+                height: 1.15,
+                fontWeight: FontWeight.w900,
+              ),
+            )
+          else
+            _MarqueeText(
+              key: const ValueKey('dashboard-welcome-greeting'),
+              text: 'Halo, $displayName! Selamat Datang.',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 26,
+                fontWeight: FontWeight.w900,
+              ),
             ),
-          ),
           const SizedBox(height: 8),
           Text(
             administrator
@@ -2939,58 +3214,21 @@ class _HeroBanner extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              ElevatedButton.icon(
-                onPressed: onExplore,
-                icon: Icon(
-                  administrator
-                      ? Icons.swap_horiz_rounded
-                      : Icons.search_rounded,
-                  size: 18,
-                ),
-                label: Text(
-                  administrator ? 'Lihat Peminjaman' : 'Jelajahi Barang',
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _bluePrimary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 12,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-              ),
-              OutlinedButton.icon(
-                onPressed: onManage,
-                icon: Icon(
-                  administrator
-                      ? Icons.inventory_2_outlined
-                      : Icons.swap_horiz_rounded,
-                  size: 18,
-                ),
-                label: Text(
-                  administrator ? 'Kelola Inventaris' : 'Pinjaman Saya',
-                ),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: const BorderSide(color: Colors.white38),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 12,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-              ),
-            ],
-          ),
+          if (compact)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                exploreButton,
+                const SizedBox(height: 10),
+                manageButton,
+              ],
+            )
+          else
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [exploreButton, manageButton],
+            ),
         ],
       ),
     );

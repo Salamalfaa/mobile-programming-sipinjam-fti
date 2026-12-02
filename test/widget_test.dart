@@ -219,6 +219,44 @@ void main() {
     expect(find.text('Kelola Inventaris FTI'), findsOneWidget);
   });
 
+  testWidgets('Mobile dashboard aligns administrator home actions', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      SiPinjamApp(portalPage: PortalPage(backend: _FakeBackend())),
+    );
+    await _openPortal(tester);
+    await tester.ensureVisible(find.text('Administrator').first);
+    await tester.tap(find.text('Administrator').first);
+    await tester.enterText(find.byType(TextField).at(0), 'admin@unhasy.ac.id');
+    await tester.enterText(find.byType(TextField).at(1), 'admin123');
+    await tester.ensureVisible(find.byKey(const ValueKey('auth-submit')));
+    await tester.tap(find.byKey(const ValueKey('auth-submit')));
+    await tester.pumpAndSettle();
+
+    final exploreButton = find.widgetWithText(
+      ElevatedButton,
+      'Lihat Peminjaman',
+    );
+    final manageButton = find.widgetWithText(
+      OutlinedButton,
+      'Kelola Inventaris',
+    );
+    expect(exploreButton, findsOneWidget);
+    expect(manageButton, findsOneWidget);
+    expect(tester.getSize(exploreButton).width, greaterThan(250));
+    expect(
+      tester.getSize(exploreButton).width,
+      closeTo(tester.getSize(manageButton).width, 1),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Successful student registration opens the student dashboard', (
     tester,
   ) async {
@@ -1966,11 +2004,11 @@ void main() {
       find.byKey(const ValueKey('dashboard-welcome-greeting')),
       findsOneWidget,
     );
-    final greetingText = find.text(greeting).first;
-    final startX = tester.getTopLeft(greetingText).dx;
-    await tester.pump(const Duration(milliseconds: 1700));
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(tester.getTopLeft(greetingText).dx, lessThan(startX));
+    final greetingText = find.byKey(
+      const ValueKey('dashboard-welcome-greeting'),
+    );
+    expect(tester.widget<Text>(greetingText).maxLines, 2);
+    expect(tester.getSize(greetingText).height, greaterThan(30));
     expect(tester.takeException(), isNull);
   });
 
