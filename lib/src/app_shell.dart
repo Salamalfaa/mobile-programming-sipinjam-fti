@@ -81,7 +81,6 @@ class _StartupGate extends StatefulWidget {
 
 class _StartupGateState extends State<_StartupGate>
     with SingleTickerProviderStateMixin {
-  static const _splashAnimationDuration = Duration(milliseconds: 4800);
   static const _splashDisplayDuration = Duration(milliseconds: 5200);
 
   late final AnimationController _animationController;
@@ -94,7 +93,7 @@ class _StartupGateState extends State<_StartupGate>
     super.initState();
     _animationController = AnimationController(
       vsync: this,
-      duration: _splashAnimationDuration,
+      duration: _splashDisplayDuration,
     )..forward();
     _dismissTimer = Timer(_splashDisplayDuration, () {
       if (mounted) setState(() => _showSplash = false);
@@ -153,7 +152,7 @@ class _StartupSplash extends StatelessWidget {
     final compact = size.width < 600;
     final progress = CurvedAnimation(
       parent: controller,
-      curve: Curves.easeInOutCubic,
+      curve: const Interval(0, .92, curve: Curves.easeInOutCubic),
     );
     return Scaffold(
       body: DecoratedBox(

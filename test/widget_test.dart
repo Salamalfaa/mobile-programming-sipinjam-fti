@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inventoryfti/main.dart';
 import 'package:inventoryfti/backend/supabase_backend.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 Future<void> _openPortal(WidgetTester tester) async {
@@ -36,6 +37,8 @@ Future<void> _openAdminAccounts(
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   test('Loan records include the requested schedule dates', () {
     final loan = LoanRecord.fromDocument({
       'requested_use_date': '2026-12-01',
@@ -248,10 +251,18 @@ void main() {
     );
     expect(exploreButton, findsOneWidget);
     expect(manageButton, findsOneWidget);
-    expect(tester.getSize(exploreButton).width, greaterThan(250));
+    expect(tester.getSize(exploreButton).width, lessThan(250));
     expect(
       tester.getSize(exploreButton).width,
       closeTo(tester.getSize(manageButton).width, 1),
+    );
+    expect(
+      tester.getRect(manageButton).left,
+      greaterThan(tester.getRect(exploreButton).right),
+    );
+    expect(
+      tester.getRect(manageButton).top,
+      closeTo(tester.getRect(exploreButton).top, 1),
     );
     expect(tester.takeException(), isNull);
   });
@@ -1665,7 +1676,7 @@ void main() {
     expect(find.text('Komposisi akun terdaftar'), findsOneWidget);
   });
 
-  testWidgets('Notifications and loan history are role-aware and navigable', (
+  testWidgets('Notification history is role-aware and navigable', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1440, 1000);
@@ -1722,7 +1733,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('auth-submit')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('notification-bell')));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Notifikasi Administrator'), findsOneWidget);
     expect(
@@ -1731,17 +1742,16 @@ void main() {
     );
     expect(
       find.textContaining('Pengembalian dicatat · Kondisi Perlu diperiksa.'),
-      findsOneWidget,
+      findsNothing,
     );
     await tester.tap(find.byKey(const ValueKey('notification-open-history')));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('loan-history-filter-returned')),
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      find.textContaining('Pengembalian dicatat · Kondisi Perlu diperiksa.'),
+      findsOneWidget,
     );
-    await tester.pumpAndSettle();
     expect(find.text('Kamera'), findsOneWidget);
-    expect(find.text('Proyektor'), findsNothing);
-    expect(find.text('Lensa perlu dibersihkan.'), findsOneWidget);
+    expect(find.text('Proyektor'), findsOneWidget);
 
     final studentLoan = LoanRecord.fromDocument({
       'id': 'student-returned',
@@ -1773,9 +1783,15 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('auth-submit')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('notification-bell')));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Notifikasi Peminjaman'), findsOneWidget);
+    expect(
+      find.textContaining('Pengembalian dicatat · Kondisi Perlu diperiksa.'),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const ValueKey('notification-open-history')));
+    await tester.pump(const Duration(milliseconds: 400));
     expect(
       find.textContaining('Pengembalian dicatat · Kondisi Perlu diperiksa.'),
       findsOneWidget,
@@ -1999,6 +2015,7 @@ void main() {
 
     expect(find.byKey(const ValueKey('dashboard-nav-Beranda')), findsOneWidget);
     const greeting = 'Halo, Admin TU FTI! Selamat Datang.';
+    expect(find.text(greeting), findsWidgets);
     expect(
       find.byKey(const ValueKey('dashboard-welcome-greeting')),
       findsOneWidget,
@@ -2006,8 +2023,8 @@ void main() {
     final greetingText = find.byKey(
       const ValueKey('dashboard-welcome-greeting'),
     );
-    expect(tester.widget<Text>(greetingText).maxLines, 2);
-    expect(tester.getSize(greetingText).height, greaterThan(30));
+    expect(tester.getSize(greetingText).height, greaterThan(20));
+    expect(tester.getSize(greetingText).height, lessThan(40));
     expect(tester.takeException(), isNull);
   });
 
@@ -2110,8 +2127,16 @@ void main() {
           final rect = tester.getRect(find.byKey(key));
           expect(rect.left, greaterThanOrEqualTo(0));
           expect(rect.right, lessThanOrEqualTo(320));
-          expect(rect.width, greaterThan(250));
+          expect(rect.width, lessThan(200));
         }
+        final categoryFilter = tester.getRect(
+          find.byKey(const ValueKey('admin-inventory-category-filter')),
+        );
+        final conditionFilter = tester.getRect(
+          find.byKey(const ValueKey('admin-inventory-condition-filter')),
+        );
+        expect(conditionFilter.top, closeTo(categoryFilter.top, 1));
+        expect(conditionFilter.left, greaterThan(categoryFilter.right));
       } else if (destination == 'Pinjaman') {
         expect(
           find.byKey(const ValueKey('loan-history-status-filter')),

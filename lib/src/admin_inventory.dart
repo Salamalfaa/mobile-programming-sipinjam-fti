@@ -1054,7 +1054,7 @@ class _AdminInventoryPageState extends State<_AdminInventoryPage> {
               hint: _query.isEmpty
                   ? _MarqueeText(
                       text: 'Cari nama, kode, atau kategori...',
-                      alwaysScroll: true,
+                      alwaysScroll: MediaQuery.sizeOf(context).width < 600,
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.onSurfaceVariant
                             .withValues(alpha: .72),

@@ -1888,16 +1888,23 @@ class _InventoryTile extends StatelessWidget {
                       color: colors.onSurfaceVariant,
                     ),
                     const SizedBox(width: 6),
-                    Text(
-                      'Durasi pinjam',
-                      style: TextStyle(
-                        color: colors.onSurfaceVariant,
-                        fontSize: 11,
+                    Expanded(
+                      child: Text(
+                        'Durasi pinjam',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
+                          fontSize: 11,
+                        ),
                       ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
                     Text(
                       '$durationMinutes menit',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: colors.onSurface,
                         fontSize: 12,
@@ -1956,42 +1963,47 @@ class _InventoryTile extends StatelessWidget {
                       ],
                     )
                   else
-                    Row(
-                      children: [
-                        Text(
-                          'Aksi administrator',
-                          style: TextStyle(
-                            color: colors.onSurfaceVariant,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const Spacer(),
-                        if (onEdit != null)
-                          IconButton(
-                            icon: const Icon(Icons.edit_outlined),
-                            onPressed: onEdit,
-                            tooltip: 'Edit barang',
-                            color: _bluePrimary,
-                            visualDensity: VisualDensity.compact,
-                          ),
-                        if (onQr != null)
-                          IconButton(
-                            icon: const Icon(Icons.qr_code_2_rounded),
-                            onPressed: onQr,
-                            tooltip: 'Tampilkan dan unduh QR barang',
-                            color: _bluePrimary,
-                            visualDensity: VisualDensity.compact,
-                          ),
-                        if (onDelete != null)
-                          IconButton(
-                            icon: const Icon(Icons.delete_outline_rounded),
-                            onPressed: onDelete,
-                            tooltip: 'Nonaktifkan barang',
-                            color: colors.error,
-                            visualDensity: VisualDensity.compact,
-                          ),
-                      ],
+                    LayoutBuilder(
+                      builder: (context, constraints) => Row(
+                        children: [
+                          if (constraints.maxWidth >= 320) ...[
+                            Text(
+                              'Aksi administrator',
+                              style: TextStyle(
+                                color: colors.onSurfaceVariant,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const Spacer(),
+                          ] else
+                            const Spacer(),
+                          if (onEdit != null)
+                            IconButton(
+                              icon: const Icon(Icons.edit_outlined),
+                              onPressed: onEdit,
+                              tooltip: 'Edit barang',
+                              color: _bluePrimary,
+                              visualDensity: VisualDensity.compact,
+                            ),
+                          if (onQr != null)
+                            IconButton(
+                              icon: const Icon(Icons.qr_code_2_rounded),
+                              onPressed: onQr,
+                              tooltip: 'Tampilkan dan unduh QR barang',
+                              color: _bluePrimary,
+                              visualDensity: VisualDensity.compact,
+                            ),
+                          if (onDelete != null)
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline_rounded),
+                              onPressed: onDelete,
+                              tooltip: 'Nonaktifkan barang',
+                              color: colors.error,
+                              visualDensity: VisualDensity.compact,
+                            ),
+                        ],
+                      ),
                     ),
                 ],
               ],
