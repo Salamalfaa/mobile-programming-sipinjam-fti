@@ -1079,6 +1079,11 @@ class _AdminInventoryPageState extends State<_AdminInventoryPage> {
           LayoutBuilder(
             builder: (context, constraints) {
               final compact = constraints.maxWidth < 560;
+              final colors = Theme.of(context).colorScheme;
+              final filterTextStyle = TextStyle(
+                fontSize: compact ? 12 : 14,
+                color: colors.onSurface,
+              );
               final filterWidth = compact
                   ? (constraints.maxWidth - 8) / 2
                   : 220.0;
@@ -1092,14 +1097,20 @@ class _AdminInventoryPageState extends State<_AdminInventoryPage> {
                       key: const ValueKey('admin-inventory-category-filter'),
                       isExpanded: true,
                       iconSize: compact ? 18 : 24,
+                      iconEnabledColor: colors.onSurfaceVariant,
+                      dropdownColor: colors.surface,
                       initialValue: _category,
-                      style: TextStyle(fontSize: compact ? 12 : 14),
+                      style: filterTextStyle,
                       decoration: InputDecoration(
                         labelText: 'Kategori',
-                        labelStyle: TextStyle(fontSize: compact ? 11 : 14),
+                        labelStyle: TextStyle(
+                          fontSize: compact ? 11 : 14,
+                          color: colors.onSurfaceVariant,
+                        ),
                         prefixIcon: Icon(
                           Icons.category_outlined,
                           size: compact ? 18 : 24,
+                          color: colors.onSurfaceVariant,
                         ),
                         prefixIconConstraints: compact
                             ? const BoxConstraints(minWidth: 32, minHeight: 40)
@@ -1113,7 +1124,11 @@ class _AdminInventoryPageState extends State<_AdminInventoryPage> {
                       items: [
                         const DropdownMenuItem(
                           value: 'Semua kategori',
-                          child: Text('Semua kategori'),
+                          child: Text(
+                            'Semua kategori',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                         for (final category in categories)
                           DropdownMenuItem(
@@ -1135,14 +1150,20 @@ class _AdminInventoryPageState extends State<_AdminInventoryPage> {
                       key: const ValueKey('admin-inventory-condition-filter'),
                       isExpanded: true,
                       iconSize: compact ? 18 : 24,
+                      iconEnabledColor: colors.onSurfaceVariant,
+                      dropdownColor: colors.surface,
                       initialValue: _condition,
-                      style: TextStyle(fontSize: compact ? 12 : 14),
+                      style: filterTextStyle,
                       decoration: InputDecoration(
                         labelText: 'Kondisi',
-                        labelStyle: TextStyle(fontSize: compact ? 11 : 14),
+                        labelStyle: TextStyle(
+                          fontSize: compact ? 11 : 14,
+                          color: colors.onSurfaceVariant,
+                        ),
                         prefixIcon: Icon(
                           Icons.health_and_safety_outlined,
                           size: compact ? 18 : 24,
+                          color: colors.onSurfaceVariant,
                         ),
                         prefixIconConstraints: compact
                             ? const BoxConstraints(minWidth: 32, minHeight: 40)
@@ -1156,7 +1177,11 @@ class _AdminInventoryPageState extends State<_AdminInventoryPage> {
                       items: [
                         const DropdownMenuItem(
                           value: 'Semua kondisi',
-                          child: Text('Semua kondisi'),
+                          child: Text(
+                            'Semua kondisi',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                         for (final status in inventoryConditionStatuses)
                           DropdownMenuItem(

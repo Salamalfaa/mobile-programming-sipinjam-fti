@@ -2110,6 +2110,34 @@ void main() {
         await tester.pumpAndSettle();
       }
       if (destination == 'Kelola Barang') {
+        void expectFilterTextContrast() {
+          for (final (key, label) in [
+            (
+              const ValueKey('admin-inventory-category-filter'),
+              'Semua kategori',
+            ),
+            (
+              const ValueKey('admin-inventory-condition-filter'),
+              'Semua kondisi',
+            ),
+          ]) {
+            final filter = find.byKey(key);
+            final dropdown = tester.widget<DropdownButton<String>>(
+              find.descendant(
+                of: filter,
+                matching: find.byType(DropdownButton<String>),
+              ),
+            );
+            final colors = Theme.of(tester.element(filter)).colorScheme;
+            expect(dropdown.style?.color, colors.onSurface);
+            expect(
+              find.descendant(of: filter, matching: find.text(label)),
+              findsOneWidget,
+            );
+          }
+        }
+
+        expectFilterTextContrast();
         final summaryRects = [
           for (final label in ['Jenis barang', 'Jumlah unit', 'Unit tersedia'])
             tester.getRect(
@@ -2137,6 +2165,9 @@ void main() {
         );
         expect(conditionFilter.top, closeTo(categoryFilter.top, 1));
         expect(conditionFilter.left, greaterThan(categoryFilter.right));
+        await tester.tap(find.byTooltip('Gunakan mode gelap'));
+        await tester.pumpAndSettle();
+        expectFilterTextContrast();
       } else if (destination == 'Pinjaman') {
         expect(
           find.byKey(const ValueKey('loan-history-status-filter')),
