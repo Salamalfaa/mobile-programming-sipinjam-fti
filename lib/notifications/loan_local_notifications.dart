@@ -159,6 +159,7 @@ class LoanLocalNotifications {
       importance: Importance.high,
       priority: Priority.high,
       category: AndroidNotificationCategory.reminder,
+      visibility: NotificationVisibility.public,
       enableVibration: true,
       playSound: true,
     ),
@@ -184,6 +185,22 @@ class LoanLocalNotifications {
     await _plugin.initialize(
       const InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+      ),
+    );
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    await android?.createNotificationChannel(
+      const AndroidNotificationChannel(
+        _channelId,
+        'Notifikasi peminjaman',
+        description:
+            'Pembaruan pengajuan, pengingat tenggat, dan pengembalian barang.',
+        importance: Importance.high,
+        playSound: true,
+        enableVibration: true,
+        showBadge: true,
       ),
     );
     _initialized = true;
@@ -270,5 +287,16 @@ class LoanLocalNotifications {
       _details,
       payload: 'loan:${loan.id}',
     );
+  }
+
+  Future<void> showRemoteMessage({
+    required int id,
+    required String title,
+    required String body,
+    String? payload,
+  }) async {
+    if (!_isAndroid) return;
+    await initialize();
+    await _plugin.show(id, title, body, _details, payload: payload);
   }
 }

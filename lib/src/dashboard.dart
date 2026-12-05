@@ -1655,7 +1655,11 @@ class _NotificationBellState extends State<_NotificationBell> {
         for (final loan in updatedLoans) loan.id: loan,
       }.values;
       for (final loan in activityLoans) {
-        unawaited(_showLocalLoanUpdate(loan));
+        if (!LoanPushNotifications.instance.isActiveForUser(
+          widget.account.uid,
+        )) {
+          unawaited(_showLocalLoanUpdate(loan));
+        }
       }
     }
   }
@@ -1723,6 +1727,9 @@ class _NotificationBellState extends State<_NotificationBell> {
             'Izinkan notifikasi SiPinjam FTI di Pengaturan Android agar '
             'pengingat dapat muncul di ponsel.',
           );
+        }
+        if (granted) {
+          await _syncPushNotifications(enabled: true);
         }
       }
       if (mounted) _queueLocalNotificationSync(_loans);
@@ -1802,6 +1809,11 @@ class _NotificationBellState extends State<_NotificationBell> {
             'Izin notifikasi belum diberikan. Aktifkan dari Pengaturan Android.',
           );
         }
+        if (granted) {
+          await _syncPushNotifications(enabled: true);
+        }
+      } else {
+        await _syncPushNotifications(enabled: false);
       }
       _queueLocalNotificationSync(_loans, enabled: enabled);
     } catch (error, stackTrace) {
@@ -1812,6 +1824,19 @@ class _NotificationBellState extends State<_NotificationBell> {
           'Pengaturan notifikasi ponsel gagal diterapkan.',
         );
       }
+    }
+  }
+
+  Future<void> _syncPushNotifications({required bool enabled}) async {
+    if (!LoanPushNotifications.isConfigured) return;
+    try {
+      if (enabled) {
+        await LoanPushNotifications.instance.enableForUser(widget.account.uid);
+      } else {
+        await LoanPushNotifications.instance.disableForUser(widget.account.uid);
+      }
+    } catch (error, stackTrace) {
+      debugPrint('Gagal menyinkronkan push notification: $error\n$stackTrace');
     }
   }
 
@@ -1930,6 +1955,8 @@ class _NotificationBellState extends State<_NotificationBell> {
   Future<void> _openNotifications() async {
     final settings = _DisplaySettingsScope.of(context);
     final viewedKeys = _unreadNotifications.map((entry) => entry.key).toSet();
+    var phoneNotificationsEnabled = settings.notificationsEnabled;
+    var isUpdatingNotificationSetting = false;
     _markNotificationsRead(viewedKeys);
     var showHistory = false;
     await showDialog<void>(
@@ -2045,13 +2072,79 @@ class _NotificationBellState extends State<_NotificationBell> {
                           horizontal: 4,
                         ),
                         title: const Text('Notifikasi ponsel'),
-                        subtitle: const Text(
-                          'Tampilkan pembaruan status dan pengingat sebelum, '
-                          'saat, serta setelah batas pengembalian.',
+                        subtitle: Text(
+                          phoneNotificationsEnabled
+                              ? 'Pemberitahuan status dan pengingat batas '
+                                    'pengembalian aktif.'
+                              : 'Pemberitahuan ponsel sedang dimatikan.',
                         ),
-                        value: settings.notificationsEnabled,
-                        onChanged: _setExternalNotificationsEnabled,
+                        value: phoneNotificationsEnabled,
+                        onChanged: isUpdatingNotificationSetting
+                            ? null
+                            : (enabled) {
+                                setDialogState(() {
+                                  phoneNotificationsEnabled = enabled;
+                                  isUpdatingNotificationSetting = true;
+                                });
+                                unawaited(
+                                  _setExternalNotificationsEnabled(enabled)
+                                      .whenComplete(() {
+                                        if (!dialogContext.mounted) return;
+                                        if (!enabled) {
+                                          Navigator.pop(dialogContext);
+                                          _showSnackBar(
+                                            context,
+                                            'Notifikasi ponsel dimatikan. '
+                                            'Pembaruan dalam aplikasi tetap '
+                                            'tersedia saat aplikasi terhubung.',
+                                          );
+                                          return;
+                                        }
+                                        setDialogState(() {
+                                          isUpdatingNotificationSetting = false;
+                                        });
+                                      }),
+                                );
+                              },
                       ),
+                      if (!phoneNotificationsEnabled)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Container(
+                            key: const ValueKey('notification-disabled-notice'),
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 9,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.notifications_off_outlined,
+                                  size: 17,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Notifikasi ponsel dimatikan. Pembaruan '
+                                    'di popup ini tetap tampil real-time selama '
+                                    'aplikasi terhubung.',
+                                    style: TextStyle(
+                                      color: colors.onSurfaceVariant,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       const Divider(height: 16),
                       Expanded(
                         child: _error != null

@@ -272,6 +272,7 @@ class _PortalPageState extends State<PortalPage> {
 
   Future<void> _cancelPasswordRecovery() async {
     try {
+      await LoanPushNotifications.instance.unregisterCurrentDevice();
       await _backend.signOut();
       if (!mounted) return;
       setState(() {
@@ -353,6 +354,7 @@ class _PortalPageState extends State<PortalPage> {
     );
     if (confirmed != true || !mounted) return;
     try {
+      await LoanPushNotifications.instance.unregisterCurrentDevice();
       await _backend.signOut();
     } catch (error) {
       if (mounted) {

@@ -71,9 +71,8 @@ Dosen dan Administrator lain dari menu **Pengelolaan Akun**.
 - Pemeriksaan kondisi dan catatan saat barang dikembalikan, beserta pembaruan
   stok serta riwayat pinjaman.
 - Pengelolaan profil, status akun, opsi akademik, dan preferensi tampilan.
-- Notifikasi lokal Android untuk pembaruan status yang diterima aplikasi serta
-  pengingat tenggat. Notifikasi lokal tidak menjamin pembaruan lintas perangkat
-  saat aplikasi tertutup; kemampuan tersebut memerlukan layanan push.
+- Notifikasi Android melalui Firebase Cloud Messaging untuk perubahan status
+  pinjaman, serta pengingat tenggat lokal yang tetap dijadwalkan di perangkat.
 - Panel web Administrator dan Swagger UI pada Laravel API.
 
 ## Kebutuhan perangkat pengembangan
@@ -307,12 +306,67 @@ Android memakai Supabase langsung, tanpa Laravel API:
 flutter devices
 flutter run -d ANDROID_DEVICE_ID `
   --dart-define=SUPABASE_URL=https://PROJECT_REFERENCE.supabase.co `
-  --dart-define=SUPABASE_PUBLISHABLE_KEY=PUBLISHABLE_KEY
+  --dart-define=SUPABASE_PUBLISHABLE_KEY=PUBLISHABLE_KEY `
+  --dart-define=FIREBASE_ANDROID_API_KEY=FIREBASE_API_KEY `
+  --dart-define=FIREBASE_ANDROID_APP_ID=FIREBASE_APP_ID `
+  --dart-define=FIREBASE_MESSAGING_SENDER_ID=FIREBASE_SENDER_ID `
+  --dart-define=FIREBASE_PROJECT_ID=FIREBASE_PROJECT_ID
 ```
 
 Ganti `ANDROID_DEVICE_ID` dengan ID perangkat dari `flutter devices`.
 `SUPABASE_URL` dan publishable key juga memiliki nilai default di aplikasi;
-tentukan `--dart-define` jika menggunakan project lain.
+tentukan `--dart-define` jika menggunakan project lain. Empat nilai Firebase
+di atas berasal dari aplikasi Android Firebase yang package ID-nya
+`com.jamilalfaris.sipinjamfti`.
+
+### Mengaktifkan push notification Android
+
+Notifikasi perubahan status memerlukan Firebase Cloud Messaging dan Edge
+Function Supabase. Pengingat tenggat yang dijadwalkan di ponsel tetap memakai
+notifikasi lokal Android.
+
+1. Buat atau pilih project Firebase, tambahkan aplikasi Android dengan package
+   ID `com.jamilalfaris.sipinjamfti`, lalu aktifkan Firebase Cloud Messaging.
+   Catat API key, Firebase App ID, Sender ID, dan Project ID dari konfigurasi
+   aplikasi Android. Nilai tersebut adalah konfigurasi klien, bukan kredensial
+   server.
+2. Deploy Edge Function dan atur secret server. Buat nilai acak panjang untuk
+   `PUSH_WEBHOOK_SECRET`; gunakan nilai yang sama di Supabase Edge Function
+   Secrets dan Supabase Vault. Tambahkan `FIREBASE_PROJECT_ID`,
+   `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, dan
+   `PUSH_WEBHOOK_SECRET` pada **Supabase Dashboard → Edge Functions → Secrets**.
+   `FIREBASE_CLIENT_EMAIL` dan `FIREBASE_PRIVATE_KEY` berasal dari service
+   account yang memiliki izin mengirim FCM. Jangan menyimpan private key di
+   aplikasi atau repository.
+3. Di Supabase SQL Editor, simpan URL dan rahasia webhook di Vault. Ganti URL
+   project dan placeholder rahasia dengan nilai milik Anda:
+
+   ```sql
+   select vault.create_secret(
+     'https://PROJECT_REFERENCE.supabase.co/functions/v1/send-loan-push',
+     'push_function_url'
+   );
+   select vault.create_secret('PUSH_WEBHOOK_SECRET_VALUE', 'push_webhook_secret');
+   ```
+
+4. Dari root repository, deploy function dan terapkan migrasi:
+
+   ```powershell
+   npx supabase functions deploy send-loan-push --no-verify-jwt
+   npx supabase db push
+   ```
+
+5. Build ulang aplikasi dengan empat `--dart-define=FIREBASE_...` di atas.
+   Pasang APK terbaru, masuk ke akun, dan izinkan notifikasi ketika Android
+   memintanya. Token perangkat akan terikat ke akun yang sedang masuk; token
+   dilepas ketika pengguna keluar.
+
+Push dikirim untuk pengajuan baru dan setiap perubahan status. Android 13 ke
+atas memerlukan izin notifikasi; tampilan di lock screen juga mengikuti izin
+notifikasi serta pengaturan privasi lock screen perangkat. Jika aplikasi
+dihentikan paksa dari pengaturan Android, buka kembali aplikasi agar Android
+mengizinkan FCM bekerja lagi. Firebase Cloud Messaging memerlukan Android 7.0
+atau lebih baru dengan Google Play services.
 
 ### Windows desktop
 
@@ -333,7 +387,11 @@ Build APK split untuk perangkat Android 32-bit dan 64-bit:
 
 ```powershell
 flutter build apk --release --split-per-abi `
-  --target-platform android-arm,android-arm64
+  --target-platform android-arm,android-arm64 `
+  --dart-define=FIREBASE_ANDROID_API_KEY=FIREBASE_API_KEY `
+  --dart-define=FIREBASE_ANDROID_APP_ID=FIREBASE_APP_ID `
+  --dart-define=FIREBASE_MESSAGING_SENDER_ID=FIREBASE_SENDER_ID `
+  --dart-define=FIREBASE_PROJECT_ID=FIREBASE_PROJECT_ID
 ```
 
 APK berada di `build/app/outputs/flutter-apk/`. `app-arm64-v8a-release.apk`

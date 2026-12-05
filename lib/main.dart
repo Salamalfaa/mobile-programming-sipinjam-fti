@@ -21,6 +21,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'backend/supabase_backend.dart';
 import 'notifications/loan_local_notifications.dart';
+import 'notifications/loan_push_notifications.dart';
 
 part 'src/support.dart';
 part 'src/app_shell.dart';
@@ -46,6 +47,7 @@ AccountBackend createDefaultAccountBackend({SupabaseClient? supabaseClient}) {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await LoanPushNotifications.initializeFirebaseIfConfigured();
   String? startupError;
   const supabaseUrl = String.fromEnvironment(
     'SUPABASE_URL',
