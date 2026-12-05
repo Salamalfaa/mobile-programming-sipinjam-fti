@@ -637,6 +637,42 @@ class _ProfilePageState extends State<_ProfilePage> {
         ? 'Dosen'
         : 'Mahasiswa';
     final colors = Theme.of(context).colorScheme;
+    final profileAvatar = CircleAvatar(
+      radius: 31,
+      backgroundColor: _bluePrimary,
+      backgroundImage: _photoBytes == null ? null : MemoryImage(_photoBytes!),
+      child: _photoBytes != null
+          ? null
+          : Text(
+              widget.account.name.isEmpty
+                  ? '?'
+                  : widget.account.name[0].toUpperCase(),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 23,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+    );
+    final tappableProfileAvatar = _photoBytes == null
+        ? profileAvatar
+        : Tooltip(
+            message: 'Lihat foto profil ${widget.account.name}',
+            child: Material(
+              color: Colors.transparent,
+              shape: const CircleBorder(),
+              child: InkWell(
+                key: const ValueKey('profile-avatar-preview'),
+                customBorder: const CircleBorder(),
+                onTap: () => _showImagePreview(
+                  context,
+                  bytes: _photoBytes!,
+                  title: 'Foto profil ${widget.account.name}',
+                ),
+                child: profileAvatar,
+              ),
+            ),
+          );
     return ListView(
       padding: const EdgeInsets.only(bottom: 100),
       children: [
@@ -664,25 +700,7 @@ class _ProfilePageState extends State<_ProfilePage> {
                 ),
                 child: Row(
                   children: [
-                    CircleAvatar(
-                      radius: 31,
-                      backgroundColor: _bluePrimary,
-                      backgroundImage: _photoBytes == null
-                          ? null
-                          : MemoryImage(_photoBytes!),
-                      child: _photoBytes != null
-                          ? null
-                          : Text(
-                              widget.account.name.isEmpty
-                                  ? '?'
-                                  : widget.account.name[0].toUpperCase(),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 23,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                    ),
+                    tappableProfileAvatar,
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
@@ -1094,7 +1112,7 @@ class _ProfilePageState extends State<_ProfilePage> {
                 key: const ValueKey('profile-about'),
                 onPressed: _openAbout,
                 icon: const Icon(Icons.info_outline_rounded),
-                label: const Text('Tentang SiPinjamFTI'),
+                label: const Text('Tentang SiPinjam FTI'),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(46),
                   shape: RoundedRectangleBorder(
@@ -1113,52 +1131,64 @@ class _ProfilePageState extends State<_ProfilePage> {
     final colors = Theme.of(context).colorScheme;
     await showDialog<void>(
       context: context,
-      builder: (dialogContext) => Dialog(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: 760,
-            maxHeight: MediaQuery.sizeOf(dialogContext).height * .9,
+      builder: (dialogContext) {
+        final screen = MediaQuery.sizeOf(dialogContext);
+        final compact = screen.width < 600;
+        return Dialog(
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: compact ? 12 : 40,
+            vertical: compact ? 12 : 24,
           ),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 8, 8),
-                child: Row(
-                  children: [
-                    Icon(Icons.settings_suggest_rounded, color: colors.primary),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Pengaturan',
-                        style: Theme.of(dialogContext).textTheme.titleLarge
-                            ?.copyWith(fontWeight: FontWeight.w800),
+          clipBehavior: Clip.antiAlias,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 760,
+              maxHeight: screen.height * (compact ? .94 : .9),
+            ),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 8, 8),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.settings_suggest_rounded,
+                        color: colors.primary,
                       ),
-                    ),
-                    IconButton(
-                      tooltip: 'Tutup pengaturan',
-                      onPressed: () => Navigator.pop(dialogContext),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ],
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Pengaturan',
+                          style: Theme.of(dialogContext).textTheme.titleLarge
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Tutup pengaturan',
+                        onPressed: () => Navigator.pop(dialogContext),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const Divider(height: 1),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    _PasswordChangeCard(backend: widget.backend),
-                    _AppearanceSettingsCard(
-                      account: widget.account,
-                      backend: widget.backend,
-                    ),
-                  ],
+                const Divider(height: 1),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      _PasswordChangeCard(backend: widget.backend),
+                      _AppearanceSettingsCard(
+                        account: widget.account,
+                        backend: widget.backend,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -1184,11 +1214,18 @@ class _AboutApplicationDialogState extends State<_AboutApplicationDialog> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final screen = MediaQuery.sizeOf(context);
+    final compact = screen.width < 600;
     return Dialog(
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: compact ? 12 : 40,
+        vertical: compact ? 12 : 24,
+      ),
+      clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 650,
-          maxHeight: MediaQuery.sizeOf(context).height * .9,
+          maxHeight: screen.height * (compact ? .94 : .9),
         ),
         child: Column(
           children: [
@@ -1200,7 +1237,7 @@ class _AboutApplicationDialogState extends State<_AboutApplicationDialog> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Tentang SiPinjamFTI',
+                      'Tentang SiPinjam FTI',
                       style: Theme.of(context).textTheme.titleLarge
                           ?.copyWith(fontWeight: FontWeight.w800),
                     ),
@@ -1258,7 +1295,7 @@ class _AboutApplicationDialogState extends State<_AboutApplicationDialog> {
                           ),
                           const SizedBox(height: 14),
                           Text(
-                            'SiPinjamFTI',
+                            'SiPinjam FTI',
                             style: TextStyle(
                               color: colors.onSurface,
                               fontSize: 23,
@@ -1283,7 +1320,7 @@ class _AboutApplicationDialogState extends State<_AboutApplicationDialog> {
                       title: 'Tentang aplikasi',
                       icon: Icons.widgets_outlined,
                       child: const Text(
-                        'SiPinjamFTI membantu civitas Fakultas Teknologi Informasi '
+                        'SiPinjam FTI membantu civitas Fakultas Teknologi Informasi '
                         'mengelola inventaris dan proses peminjaman fasilitas '
                         'kampus secara digital, teratur, dan transparan.',
                       ),
@@ -1385,11 +1422,9 @@ class _AboutApplicationDialogState extends State<_AboutApplicationDialog> {
                                 );
                               }
                               final info = snapshot.data!;
-                              final build = info.buildNumber.isEmpty
-                                  ? ''
-                                  : ' (${info.buildNumber})';
+                              final currentYear = DateTime.now().year;
                               return Text(
-                                'Versi ${info.version}$build',
+                                'Versi ${info.version} ($currentYear)',
                                 key: const ValueKey('about-app-version'),
                                 style: TextStyle(
                                   color: colors.onSurfaceVariant,
@@ -1506,11 +1541,13 @@ class _PageTitle extends StatelessWidget {
     required this.title,
     required this.subtitle,
     this.trailing,
+    this.compactTrailingOnTop = false,
   });
 
   final String title;
   final String subtitle;
   final Widget? trailing;
+  final bool compactTrailingOnTop;
 
   @override
   Widget build(BuildContext context) {
@@ -1519,26 +1556,41 @@ class _PageTitle extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 16),
       child: LayoutBuilder(
         builder: (context, constraints) {
+          final titleText = Text(
+            title,
+            style: TextStyle(
+              color: colors.onSurface,
+              fontSize: 22,
+              fontWeight: FontWeight.w900,
+            ),
+          );
+          final subtitleText = Text(
+            subtitle,
+            style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12),
+          );
           final heading = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  color: colors.onSurface,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                subtitle,
-                style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12),
-              ),
-            ],
+            children: [titleText, const SizedBox(height: 4), subtitleText],
           );
           if (trailing == null) return heading;
           if (constraints.maxWidth < 560) {
+            if (compactTrailingOnTop) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(child: titleText),
+                      const SizedBox(width: 8),
+                      trailing!,
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  subtitleText,
+                ],
+              );
+            }
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

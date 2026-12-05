@@ -123,7 +123,7 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(packageInfoChannel, (_) async {
       return {
-        'appName': 'SiPinjamFTI',
+        'appName': 'SiPinjam FTI',
         'packageName': 'inventoryfti',
         'version': '1.0.5',
         'buildNumber': '6',
@@ -140,17 +140,16 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 10));
 
-    expect(find.text('SiPinjamFTI'), findsOneWidget);
-    expect(find.text('VERSI 1.0.5'), findsOneWidget);
+    expect(find.text('SiPinjam FTI'), findsOneWidget);
+    expect(find.text('VERSI 1.0.5 (${DateTime.now().year})'), findsOneWidget);
     expect(find.textContaining('mjamilsalama'), findsOneWidget);
     expect(
       find.byWidgetPredicate(
         (widget) =>
             widget is Image &&
             widget.image is AssetImage &&
-            (widget.image as AssetImage).assetName.contains(
-              'Universitas Hasyim',
-            ),
+            (widget.image as AssetImage).assetName ==
+                'icon-images/logo-sipinjam-ikon.png',
       ),
       findsOneWidget,
     );
@@ -3051,7 +3050,7 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(packageInfoChannel, (_) async {
       return {
-        'appName': 'SiPinjamFTI',
+        'appName': 'SiPinjam FTI',
         'packageName': 'inventoryfti',
         'version': '1.0.5',
         'buildNumber': '6',
@@ -3068,9 +3067,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 20));
 
-    expect(find.text('Tentang SiPinjamFTI'), findsWidgets);
+    expect(find.text('Tentang SiPinjam FTI'), findsWidgets);
     expect(find.textContaining('M. Jamil Salam Alfaris'), findsOneWidget);
-    expect(find.text('Versi 1.0.5 (6)'), findsOneWidget);
+    expect(find.text('Versi 1.0.5 (${DateTime.now().year})'), findsOneWidget);
     expect(
       find.byWidgetPredicate(
         (widget) =>

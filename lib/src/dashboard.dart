@@ -1288,7 +1288,7 @@ class _DashboardHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = _DisplaySettingsScope.of(context);
     final colors = Theme.of(context).colorScheme;
-    final avatar = CircleAvatar(
+    final avatarImage = CircleAvatar(
       radius: 19,
       backgroundColor: settings.accentColor,
       backgroundImage: profilePhotoBytes == null
@@ -1304,6 +1304,25 @@ class _DashboardHeader extends StatelessWidget {
               ),
             ),
     );
+    final avatar = profilePhotoBytes == null
+        ? avatarImage
+        : Tooltip(
+            message: 'Lihat foto profil ${account.name}',
+            child: Material(
+              color: Colors.transparent,
+              shape: const CircleBorder(),
+              child: InkWell(
+                key: const ValueKey('dashboard-profile-avatar'),
+                customBorder: const CircleBorder(),
+                onTap: () => _showImagePreview(
+                  context,
+                  bytes: profilePhotoBytes!,
+                  title: 'Foto profil ${account.name}',
+                ),
+                child: avatarImage,
+              ),
+            ),
+          );
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1701,7 +1720,7 @@ class _NotificationBellState extends State<_NotificationBell> {
         if (!granted && mounted) {
           _showSnackBar(
             context,
-            'Izinkan notifikasi SiPinjamFTI di Pengaturan Android agar '
+            'Izinkan notifikasi SiPinjam FTI di Pengaturan Android agar '
             'pengingat dapat muncul di ponsel.',
           );
         }
@@ -2952,13 +2971,16 @@ class _DashboardHomeState extends State<_DashboardHome>
         LayoutBuilder(
           builder: (context, constraints) {
             final columns = constraints.maxWidth >= 900 ? 4 : 2;
+            final compact = MediaQuery.sizeOf(context).width < 600;
             return GridView.count(
               crossAxisCount: columns,
-              crossAxisSpacing: constraints.maxWidth < 360 ? 8 : 12,
-              mainAxisSpacing: constraints.maxWidth < 360 ? 8 : 12,
+              crossAxisSpacing: compact ? 8 : 12,
+              mainAxisSpacing: compact ? 8 : 12,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              mainAxisExtent: constraints.maxWidth < 360 ? 144 : 132,
+              mainAxisExtent: compact
+                  ? (constraints.maxWidth < 340 ? 124 : 120)
+                  : 132,
               children: [
                 for (var index = 0; index < stats.length; index++)
                   _entrance(
@@ -2967,6 +2989,7 @@ class _DashboardHomeState extends State<_DashboardHome>
                     child: _StatCard(
                       key: ValueKey('overview-stat-${stats[index].title}'),
                       data: stats[index],
+                      compact: compact,
                     ),
                   ),
               ],
@@ -3110,35 +3133,67 @@ class _HeroBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compact = MediaQuery.sizeOf(context).width < 520;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final compact = screenWidth < 520;
+    final narrow = screenWidth < 390;
+    final exploreLabel = administrator
+        ? (narrow ? 'Peminjaman' : 'Lihat Peminjaman')
+        : (narrow ? 'Jelajahi' : 'Jelajahi Barang');
+    final manageLabel = administrator
+        ? (narrow ? 'Inventaris' : 'Kelola Inventaris')
+        : (narrow ? 'Pinjaman' : 'Pinjaman Saya');
     final exploreButton = ElevatedButton.icon(
       onPressed: onExplore,
       icon: Icon(
         administrator ? Icons.swap_horiz_rounded : Icons.search_rounded,
-        size: 18,
+        size: compact ? 16 : 18,
       ),
-      label: Text(administrator ? 'Lihat Peminjaman' : 'Jelajahi Barang'),
+      label: Text(
+        exploreLabel,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+      ),
       style: ElevatedButton.styleFrom(
         backgroundColor: _bluePrimary,
         foregroundColor: Colors.white,
-        minimumSize: Size(0, compact ? 50 : 44),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        minimumSize: const Size(0, 44),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 6 : 18,
+          vertical: compact ? 10 : 12,
+        ),
+        textStyle: TextStyle(
+          fontSize: compact ? 12 : 14,
+          fontWeight: FontWeight.w700,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       ),
     );
     final manageButton = OutlinedButton.icon(
       onPressed: onManage,
       icon: Icon(
         administrator ? Icons.inventory_2_outlined : Icons.swap_horiz_rounded,
-        size: 18,
+        size: compact ? 16 : 18,
       ),
-      label: Text(administrator ? 'Kelola Inventaris' : 'Pinjaman Saya'),
+      label: Text(
+        manageLabel,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+      ),
       style: OutlinedButton.styleFrom(
         foregroundColor: Colors.white,
         side: const BorderSide(color: Colors.white38),
-        minimumSize: Size(0, compact ? 50 : 44),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        minimumSize: const Size(0, 44),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 6 : 18,
+          vertical: compact ? 10 : 12,
+        ),
+        textStyle: TextStyle(
+          fontSize: compact ? 12 : 14,
+          fontWeight: FontWeight.w700,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       ),
     );
     return Box(
@@ -3162,44 +3217,34 @@ class _HeroBanner extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Box(
-            style: BoxStyler()
-                .padding(.symmetric(horizontal: 12, vertical: 7))
-                .borderRadius(.circular(20))
-                .color(Colors.white.withValues(alpha: .12)),
-            child: StyledText(
-              'SELAMAT DATANG DI SIPINJAM FTI UNHASY',
-              style: TextStyler()
-                  .color(const Color(0xFF7DD3FC))
-                  .fontSize(10)
-                  .fontWeight(.w800)
-                  .letterSpacing(.8),
+          Align(
+            alignment: Alignment.center,
+            child: Box(
+              style: BoxStyler()
+                  .padding(.symmetric(horizontal: 12, vertical: 7))
+                  .borderRadius(.circular(20))
+                  .color(Colors.white.withValues(alpha: .12)),
+              child: StyledText(
+                'SELAMAT DATANG DI SIPINJAM FTI UNHASY',
+                style: TextStyler()
+                    .color(const Color(0xFF7DD3FC))
+                    .fontSize(10)
+                    .fontWeight(.w800)
+                    .letterSpacing(.8),
+              ),
             ),
           ),
           const SizedBox(height: 14),
-          if (compact)
-            Text(
-              'Halo, $displayName! Selamat Datang.',
-              key: const ValueKey('dashboard-welcome-greeting'),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 22,
-                height: 1.15,
-                fontWeight: FontWeight.w900,
-              ),
-            )
-          else
-            _MarqueeText(
-              key: const ValueKey('dashboard-welcome-greeting'),
-              text: 'Halo, $displayName! Selamat Datang.',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 26,
-                fontWeight: FontWeight.w900,
-              ),
+          _MarqueeText(
+            key: const ValueKey('dashboard-welcome-greeting'),
+            text: 'Halo, $displayName! Selamat Datang.',
+            alwaysScroll: compact,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: compact ? 22 : 26,
+              fontWeight: FontWeight.w900,
             ),
+          ),
           const SizedBox(height: 8),
           Text(
             administrator
@@ -3215,12 +3260,25 @@ class _HeroBanner extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           if (compact)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            Row(
               children: [
-                exploreButton,
-                const SizedBox(height: 10),
-                manageButton,
+                Expanded(
+                  child: Tooltip(
+                    message: administrator
+                        ? 'Lihat Peminjaman'
+                        : 'Jelajahi Barang',
+                    child: exploreButton,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Tooltip(
+                    message: administrator
+                        ? 'Kelola Inventaris'
+                        : 'Pinjaman Saya',
+                    child: manageButton,
+                  ),
+                ),
               ],
             )
           else
@@ -3250,18 +3308,19 @@ class _StatData {
 }
 
 class _StatCard extends StatelessWidget {
-  const _StatCard({required this.data, super.key});
+  const _StatCard({required this.data, this.compact = false, super.key});
 
   final _StatData data;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Box(
       style: BoxStyler()
-          .padding(.all(18))
+          .padding(.all(compact ? 14 : 18))
           .color(_mixSurface())
-          .borderRadius(.circular(22))
+          .borderRadius(.circular(compact ? 18 : 22))
           .border(.color(_mixOutline()))
           .shadow(
             .color(
@@ -3274,10 +3333,10 @@ class _StatCard extends StatelessWidget {
         children: [
           Box(
             style: BoxStyler()
-                .padding(.all(10))
-                .borderRadius(.circular(14))
+                .padding(.all(compact ? 8 : 10))
+                .borderRadius(.circular(compact ? 12 : 14))
                 .color(data.color.withValues(alpha: .12)),
-            child: Icon(data.icon, size: 20, color: data.color),
+            child: Icon(data.icon, size: compact ? 18 : 20, color: data.color),
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -3286,7 +3345,7 @@ class _StatCard extends StatelessWidget {
                 data.value,
                 style: TextStyle(
                   color: colors.onSurface,
-                  fontSize: 26,
+                  fontSize: compact ? 23 : 26,
                   fontWeight: FontWeight.w900,
                 ),
               ),
@@ -3294,7 +3353,10 @@ class _StatCard extends StatelessWidget {
                 data.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11),
+                style: TextStyle(
+                  color: colors.onSurfaceVariant,
+                  fontSize: compact ? 10 : 11,
+                ),
               ),
             ],
           ),
@@ -3742,10 +3804,16 @@ class _StatusStrip extends StatelessWidget {
 }
 
 class _MarqueeText extends StatefulWidget {
-  const _MarqueeText({required this.text, required this.style, super.key});
+  const _MarqueeText({
+    required this.text,
+    required this.style,
+    this.alwaysScroll = false,
+    super.key,
+  });
 
   final String text;
   final TextStyle style;
+  final bool alwaysScroll;
 
   @override
   State<_MarqueeText> createState() => _MarqueeTextState();
@@ -3828,7 +3896,8 @@ class _MarqueeTextState extends State<_MarqueeText>
           textScaler: MediaQuery.textScalerOf(context),
         )..layout();
         final needsMarquee =
-            !reduceMotion && painter.width > constraints.maxWidth;
+            !reduceMotion &&
+            (widget.alwaysScroll || painter.width > constraints.maxWidth);
 
         if (!needsMarquee) {
           _stopMarquee();

@@ -989,18 +989,33 @@ class _AdminInventoryPageState extends State<_AdminInventoryPage> {
           title: 'Kelola Inventaris FTI',
           subtitle:
               'Kelola kategori, kondisi, foto, stok, dan informasi peminjaman.',
-          trailing: ElevatedButton.icon(
-            onPressed: () => _showItemDialog(context),
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('Tambah Barang'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _bluePrimary,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-          ),
+          compactTrailingOnTop: true,
+          trailing: MediaQuery.sizeOf(context).width < 560
+              ? IconButton.filled(
+                  tooltip: 'Tambah Barang',
+                  onPressed: () => _showItemDialog(context),
+                  icon: const Icon(Icons.add_rounded),
+                  style: IconButton.styleFrom(
+                    backgroundColor: _bluePrimary,
+                    foregroundColor: Colors.white,
+                    fixedSize: const Size(42, 42),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                  ),
+                )
+              : ElevatedButton.icon(
+                  onPressed: () => _showItemDialog(context),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Tambah Barang'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _bluePrimary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
         ),
         if (widget.error != null)
           _StatusStrip(title: 'Inventaris gagal dimuat', detail: widget.error!),
@@ -1036,7 +1051,17 @@ class _AdminInventoryPageState extends State<_AdminInventoryPage> {
             controller: _searchController,
             onChanged: (value) => setState(() => _query = value),
             decoration: InputDecoration(
-              hintText: 'Cari nama, kode, atau kategori...',
+              hint: _query.isEmpty
+                  ? _MarqueeText(
+                      text: 'Cari nama, kode, atau kategori...',
+                      alwaysScroll: true,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant
+                            .withValues(alpha: .72),
+                        fontSize: 15,
+                      ),
+                    )
+                  : null,
               prefixIcon: const Icon(Icons.search_rounded),
               suffixIcon: _query.isEmpty
                   ? null
@@ -1053,11 +1078,12 @@ class _AdminInventoryPageState extends State<_AdminInventoryPage> {
           const SizedBox(height: 12),
           LayoutBuilder(
             builder: (context, constraints) {
-              final filterWidth = constraints.maxWidth < 560
-                  ? constraints.maxWidth
+              final compact = constraints.maxWidth < 560;
+              final filterWidth = compact
+                  ? (constraints.maxWidth - 8) / 2
                   : 220.0;
               return Wrap(
-                spacing: 10,
+                spacing: compact ? 8 : 10,
                 runSpacing: 8,
                 children: [
                   SizedBox(
@@ -1065,13 +1091,23 @@ class _AdminInventoryPageState extends State<_AdminInventoryPage> {
                     child: DropdownButtonFormField<String>(
                       key: const ValueKey('admin-inventory-category-filter'),
                       isExpanded: true,
+                      iconSize: compact ? 18 : 24,
                       initialValue: _category,
-                      decoration: const InputDecoration(
+                      style: TextStyle(fontSize: compact ? 12 : 14),
+                      decoration: InputDecoration(
                         labelText: 'Kategori',
-                        prefixIcon: Icon(Icons.category_outlined),
+                        labelStyle: TextStyle(fontSize: compact ? 11 : 14),
+                        prefixIcon: Icon(
+                          Icons.category_outlined,
+                          size: compact ? 18 : 24,
+                        ),
+                        prefixIconConstraints: compact
+                            ? const BoxConstraints(minWidth: 32, minHeight: 40)
+                            : null,
+                        isDense: compact,
                         contentPadding: EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
+                          horizontal: compact ? 8 : 12,
+                          vertical: compact ? 8 : 10,
                         ),
                       ),
                       items: [
@@ -1098,13 +1134,23 @@ class _AdminInventoryPageState extends State<_AdminInventoryPage> {
                     child: DropdownButtonFormField<String>(
                       key: const ValueKey('admin-inventory-condition-filter'),
                       isExpanded: true,
+                      iconSize: compact ? 18 : 24,
                       initialValue: _condition,
-                      decoration: const InputDecoration(
+                      style: TextStyle(fontSize: compact ? 12 : 14),
+                      decoration: InputDecoration(
                         labelText: 'Kondisi',
-                        prefixIcon: Icon(Icons.health_and_safety_outlined),
+                        labelStyle: TextStyle(fontSize: compact ? 11 : 14),
+                        prefixIcon: Icon(
+                          Icons.health_and_safety_outlined,
+                          size: compact ? 18 : 24,
+                        ),
+                        prefixIconConstraints: compact
+                            ? const BoxConstraints(minWidth: 32, minHeight: 40)
+                            : null,
+                        isDense: compact,
                         contentPadding: EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
+                          horizontal: compact ? 8 : 12,
+                          vertical: compact ? 8 : 10,
                         ),
                       ),
                       items: [

@@ -35,7 +35,7 @@ class _SiPinjamAppState extends State<SiPinjamApp> {
         return _DisplaySettingsScope(
           settings: _displaySettings,
           child: MaterialApp(
-            title: 'SiPinjamFTI',
+            title: 'SiPinjam FTI',
             debugShowCheckedModeBanner: false,
             themeMode: _displaySettings.themeMode,
             themeAnimationDuration: const Duration(milliseconds: 360),
@@ -81,6 +81,9 @@ class _StartupGate extends StatefulWidget {
 
 class _StartupGateState extends State<_StartupGate>
     with SingleTickerProviderStateMixin {
+  static const _splashAnimationDuration = Duration(milliseconds: 4800);
+  static const _splashDisplayDuration = Duration(milliseconds: 5200);
+
   late final AnimationController _animationController;
   late final Timer _dismissTimer;
   late final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
@@ -91,9 +94,9 @@ class _StartupGateState extends State<_StartupGate>
     super.initState();
     _animationController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2200),
+      duration: _splashAnimationDuration,
     )..forward();
-    _dismissTimer = Timer(const Duration(milliseconds: 2200), () {
+    _dismissTimer = Timer(_splashDisplayDuration, () {
       if (mounted) setState(() => _showSplash = false);
     });
   }
@@ -217,15 +220,8 @@ class _StartupSplash extends StatelessWidget {
                                   child: Container(
                                     width: compact ? 116 : 132,
                                     height: compact ? 116 : 132,
-                                    padding: const EdgeInsets.all(13),
                                     decoration: BoxDecoration(
-                                      color: Colors.white,
                                       borderRadius: BorderRadius.circular(34),
-                                      border: Border.all(
-                                        color: Colors.white.withValues(
-                                          alpha: .75,
-                                        ),
-                                      ),
                                       boxShadow: [
                                         BoxShadow(
                                           color: _blueAccent.withValues(
@@ -244,12 +240,12 @@ class _StartupSplash extends StatelessWidget {
                                       ],
                                     ),
                                     child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(24),
+                                      borderRadius: BorderRadius.circular(34),
                                       child: Image.asset(
-                                        "online-website/Universitas Hasyim Asy'ari.png",
-                                        fit: BoxFit.contain,
+                                        'icon-images/logo-sipinjam-ikon.png',
+                                        fit: BoxFit.cover,
                                         errorBuilder: (_, _, _) => const Icon(
-                                          Icons.account_balance_rounded,
+                                          Icons.inventory_2_rounded,
                                           color: _bluePrimary,
                                           size: 56,
                                         ),
@@ -268,7 +264,7 @@ class _StartupSplash extends StatelessWidget {
                                     child: Column(
                                       children: [
                                         Text(
-                                          'SiPinjamFTI',
+                                          'SiPinjam FTI',
                                           textAlign: TextAlign.center,
                                           style: TextStyle(
                                             color: Colors.white,
@@ -297,21 +293,56 @@ class _StartupSplash extends StatelessWidget {
                                 const SizedBox(height: 42),
                                 SizedBox(
                                   width: compact ? 190 : 220,
-                                  child: AnimatedBuilder(
-                                    animation: progress,
-                                    builder: (context, _) => ClipRRect(
-                                      borderRadius: BorderRadius.circular(20),
-                                      child: LinearProgressIndicator(
-                                        value: progress.value,
-                                        minHeight: 4,
-                                        backgroundColor: Colors.white
-                                            .withValues(alpha: .13),
-                                        valueColor:
-                                            const AlwaysStoppedAnimation(
-                                              _blueAccent,
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: AnimatedBuilder(
+                                          animation: progress,
+                                          builder: (context, _) => ClipRRect(
+                                            borderRadius: BorderRadius.circular(
+                                              20,
                                             ),
+                                            child: LinearProgressIndicator(
+                                              value: progress.value,
+                                              minHeight: 4,
+                                              backgroundColor: Colors.white
+                                                  .withValues(alpha: .13),
+                                              valueColor:
+                                                  const AlwaysStoppedAnimation(
+                                                    _blueAccent,
+                                                  ),
+                                            ),
+                                          ),
+                                        ),
                                       ),
-                                    ),
+                                      const SizedBox(width: 10),
+                                      AnimatedBuilder(
+                                        animation: progress,
+                                        builder: (context, _) {
+                                          final percentage =
+                                              (progress.value * 100)
+                                                  .ceil()
+                                                  .clamp(1, 100);
+                                          return SizedBox(
+                                            width: 32,
+                                            child: Text(
+                                              '$percentage%',
+                                              key: const ValueKey(
+                                                'startup-splash-percentage',
+                                              ),
+                                              textAlign: TextAlign.end,
+                                              style: TextStyle(
+                                                color: Colors.white.withValues(
+                                                  alpha: .78,
+                                                ),
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ],
                                   ),
                                 ),
                                 const SizedBox(height: 14),
@@ -336,7 +367,8 @@ class _StartupSplash extends StatelessWidget {
                                         future: packageInfo,
                                         builder: (context, snapshot) {
                                           final label = snapshot.hasData
-                                              ? 'VERSI ${snapshot.data!.version}'
+                                              ? 'VERSI ${snapshot.data!.version} '
+                                                    '(${DateTime.now().year})'
                                               : snapshot.hasError
                                               ? 'VERSI TIDAK TERSEDIA'
                                               : 'MEMUAT VERSI...';
