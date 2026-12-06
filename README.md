@@ -256,19 +256,23 @@ diautentikasi:
 ngrok config add-authtoken TOKEN_NGROK_ANDA
 ```
 
-Simpan token hanya pada konfigurasi lokal ngrok. Launcher menunggu health check
-API berhasil sebelum membuka portal `/admin` dan menjalankan `ngrok http 8000`.
-Salin URL HTTPS pada baris **Forwarding** di tab ngrok; buka URL itu untuk
-menuju portal Administrator. `/api/health` tersedia untuk memeriksa API publik.
+Simpan token hanya pada konfigurasi lokal ngrok. Launcher menunggu halaman
+`/admin` merespons sebelum menjalankan `ngrok http 8000`, lalu membuka URL
+publik tunnel langsung ke `/admin` jika dashboard lokal ngrok tersedia. Jika
+browser tidak terbuka otomatis, salin URL HTTPS pada baris **Forwarding** dan
+tambahkan `/admin`. `/api/health` tersedia untuk memeriksa kesiapan API dan
+database.
 Ngrok versi gratis dapat menampilkan halaman konfirmasi **Visit Site** pada
 kunjungan pertama.
 
-Launcher memeriksa konfigurasi, dependency Laravel, driver PostgreSQL, dan
-kesiapan skema/bucket. Jika berkas DLL `pdo_pgsql` tersedia tetapi ekstensi
+Launcher memeriksa konfigurasi, dependency Laravel, dan driver PostgreSQL.
+Tunnel dapat dibuka saat halaman tersedia meskipun health check database belum
+berhasil; fitur API yang memakai database tetap memerlukan health check yang OK.
+Jika berkas DLL `pdo_pgsql` tersedia tetapi ekstensi
 belum aktif, launcher mencoba memuatnya melalui konfigurasi sementara. Biarkan
 kedua tab tetap terbuka selama tunnel dipakai; hentikan server dengan `Ctrl+C`.
-Jika port 8000 sudah terpakai, launcher hanya menggunakan API yang ada bila
-health check berhasil.
+Jika port 8000 sudah terpakai, launcher menggunakan server yang ada bila
+halaman `/admin` merespons.
 
 Untuk menjalankan server API saja dari VS Code, gunakan task
 **Start Laravel API**. Task tersebut tidak membuka ngrok.
@@ -419,8 +423,11 @@ winget install --id JRSoftware.InnoSetup --exact
 ```
 
 Script membangun aplikasi, mengunduh Microsoft Visual C++ Runtime x64, lalu
-membuat `build\installer\SiPinjamFTI-Setup-1.0.5.exe`. Installer menyediakan
-shortcut, uninstaller, dan pemasangan runtime.
+mengemas semuanya ke satu file
+`build\installer\SiPinjamFTI-Windows-Setup-1.0.5.exe`. File ini memasang
+aplikasi beserta runtime, shortcut, dan uninstaller. Setelah installer berhasil
+dibuat, skrip menghapus hasil build Windows sementara agar folder distribusi
+hanya berisi satu file `.exe`.
 
 ## Deploy API ke Render
 
